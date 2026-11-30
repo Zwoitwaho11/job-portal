@@ -99,7 +99,19 @@ python ml_report.py
 python ml_report.py "Earn R5000 weekly from home, pay R200 registration fee"
 ```
 
-### 2. Job recommender (NLP)
+### 2. CareerBot – AI agent (`agent.py`, page: **CareerBot** in the menu)
+An agent that works in a loop: **perceive → decide → act → respond**.
+- **Decide:** an ML **intent classifier** (Multinomial Naive Bayes on words + 2-word phrases, trained on example
+  questions for 9 intents) predicts what the student wants. Simple rules extract the city, job type and keywords.
+- **Act:** the agent chooses and uses a **tool** by itself: the fake-job detector, job search, the TF-IDF recommender,
+  or the application/interview tracker.
+- **Memory:** if it asks "paste the advert", it remembers it is waiting for one.
+- **Safety:** if it is less than 40% sure, or most words are unfamiliar, it asks instead of guessing;
+  off-topic questions (weather, jokes) are politely refused.
+- **Transparency:** every answer shows the agent's reasoning steps ("Show agent reasoning").
+- Runs fully offline – no paid AI service needed.
+
+### 3. Job recommender (NLP)
 - **TF-IDF** vectors for each job and for the student's profile (course + skills), compared with **cosine similarity**.
 - **Match score** = 60% requirement coverage + 40% TF-IDF similarity, with the skills the student **has** and is **missing**.
 - Students see **"Recommended for you"**, an **AI match %** on every job and can sort by **Best AI match**.

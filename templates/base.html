@@ -19,6 +19,7 @@
       <ul class="navbar-nav me-auto">
         <li class="nav-item"><a class="nav-link" href="{{ url_for('jobs') }}">Browse Jobs</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('ai_lab') }}"><i class="bi bi-cpu"></i> AI Lab</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('assistant') }}"><i class="bi bi-robot"></i> CareerBot</a></li>
         {% if current_role %}
         <li class="nav-item"><a class="nav-link" href="{{ url_for('dashboard') }}">Dashboard</a></li>
         {% endif %}
@@ -57,6 +58,9 @@
   CareerLink SA &copy; 2026 · Connecting students with opportunities
 </footer>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+{% if request.endpoint != 'assistant' %}
+<a href="{{ url_for('assistant') }}" class="bot-fab btn btn-brand rounded-pill shadow"><i class="bi bi-robot"></i> Ask CareerBot</a>
+{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

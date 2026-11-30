@@ -13,11 +13,12 @@ from functools import wraps
 from urllib.parse import quote
 
 from flask import (Flask, render_template, request, redirect, url_for,
-                   session, flash, g, send_from_directory, abort, Response)
+                   session, flash, g, send_from_directory, abort, Response, jsonify)
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
 from confirmation_pdf import application_pdf
+import agent
 import ai
 import charts
 
@@ -432,6 +433,74 @@ def index():
     }
     check = check_advert(request.form.get("advert")) if request.method == "POST" else None
     return render_template("index.html", latest=latest, stats=stats, check=check)
+
+
+# ------------------------------------------------------------------ CareerBot AI agent
+def agent_tools():
+    """The tools the agent is allowed to use. Each one is a normal function of this system."""
+    db = get_db()
+    open_jobs_sql = """SELECT j.*, c.company_name FROM jobs j JOIN companies c ON c.user_id = j.company_id
+                       WHERE c.approved = 1 AND j.flagged = 0 AND j.deadline >= date('now')"""
+
+    def job_card(j, match=None):
+        return {"title": j["title"], "company": j["company_name"], "location": j["location"], "type": j["type"],
+                "deadline": j["deadline"], "url": url_for("job_detail", job_id=j["id"]),
+                "match": match["score"] if match else None}
+
+    def search_jobs(keywords, city, job_type):
+        sql, params = open_jobs_sql, []
+        if city:
+            sql += " AND j.location LIKE ?"
+            params.append(f"%{city}%")
+        if job_type:
+            sql += " AND j.type = ?"
+            params.append(job_type)
+        rows = db.execute(sql + " ORDER BY j.deadline", params).fetchall()
+        if keywords:  # keep jobs that mention at least one keyword (using the same cleaning as the AI)
+            rows = [j for j in rows if set(keywords) & set(ai.tokens(
+                f"{j['title']} {j['description']} {j['requirements'] or ''} {j['company_name']}"))]
+        return [job_card(j) for j in rows]
+
+    def recommend_jobs():
+        rows = db.execute(open_jobs_sql + " AND j.id NOT IN (SELECT job_id FROM applications WHERE student_id = ?)",
+                          (session["user_id"],)).fetchall()
+        return [job_card(j, m) for j, m in ai.recommend(student_profile_text(), rows) if m["score"] >= 15]
+
+    def my_applications():
+        return db.execute("""SELECT a.*, j.title, c.company_name FROM applications a JOIN jobs j ON j.id = a.job_id
+                             JOIN companies c ON c.user_id = j.company_id
+                             WHERE a.student_id = ? ORDER BY a.id DESC""", (session["user_id"],)).fetchall()
+
+    def cities():
+        return [r[0] for r in db.execute("SELECT DISTINCT location FROM jobs") if r[0]] + \
+               ["Johannesburg", "Cape Town", "Durban", "Pretoria", "Gqeberha", "Bloemfontein",
+                "Polokwane", "Thohoyandou", "Mbombela", "Remote"]
+
+    return {"check_advert": check_advert, "search_jobs": search_jobs, "recommend_jobs": recommend_jobs,
+            "my_applications": my_applications, "cities": cities,
+            "user_role": lambda: session.get("role"), "user_name": lambda: session.get("name", "")}
+
+
+@app.route("/assistant")
+def assistant():
+    session.pop("agent_state", None)
+    return render_template("assistant.html", suggestions=agent.SUGGESTIONS, intent_eval=agent.evaluate_intents())
+
+
+@app.route("/assistant/message", methods=["POST"])
+def assistant_message():
+    data = request.get_json(silent=True) or {}
+    message = (data.get("message") or "").strip()
+    if not message:
+        return jsonify({"text": "Please type a message.", "trace": [], "jobs": [], "suggestions": []})
+    state = session.get("agent_state", {})
+    result = agent.respond(message, state, agent_tools())
+    session["agent_state"] = state
+    if result.get("check"):
+        c = result["check"]
+        result["check"] = {"pct": c["pct"], "level": c["level"], "reasons": c["reasons"],
+                           "highlight": c["highlight"]}
+    return jsonify(result)
 
 
 @app.route("/ai-lab", methods=["GET", "POST"])

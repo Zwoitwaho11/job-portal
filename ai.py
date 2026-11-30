@@ -94,8 +94,9 @@ def pretty(token):
 class NaiveBayesClassifier:
     """Multinomial Naive Bayes: P(class | words) is proportional to P(class) * product of P(word | class)."""
 
-    def __init__(self, alpha=1.0):
+    def __init__(self, alpha=1.0, featurize=None):
         self.alpha = alpha  # Laplace smoothing so unseen words don't give zero probability
+        self.featurize = featurize or features
 
     def fit(self, texts, labels):
         self.classes = sorted(set(labels))
@@ -103,7 +104,7 @@ class NaiveBayesClassifier:
         word_counts = {c: Counter() for c in self.classes}
         doc_counts = Counter(labels)
         for text, label in zip(texts, labels):
-            f = features(text)
+            f = self.featurize(text)
             word_counts[label].update(f)
             self.vocab.update(f)
         n_docs, v = len(labels), len(self.vocab)
@@ -118,7 +119,7 @@ class NaiveBayesClassifier:
         return self
 
     def predict_proba(self, text):
-        f = [w for w in features(text) if w in self.vocab]
+        f = [w for w in self.featurize(text) if w in self.vocab]
         scores = {c: self.log_prior[c] + sum(self.log_likelihood[c][w] for w in f) for c in self.classes}
         top = max(scores.values())
         exp = {c: math.exp(s - top) for c, s in scores.items()}
@@ -131,7 +132,7 @@ class NaiveBayesClassifier:
 
     def explain(self, text, n=5):
         """Words in this text that most strongly indicate 'scam' (log-likelihood ratio)."""
-        found = {w for w in features(text) if w in self.vocab}
+        found = {w for w in self.featurize(text) if w in self.vocab}
         weights = {w: self.log_likelihood["scam"][w] - self.log_likelihood["legit"][w] for w in found}
         return explain_from_weights(weights, n, min_weight=1.0)
 

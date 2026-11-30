@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% block title %}CareerBot AI Agent{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card shadow-sm border-0">
+      <div class="card-header bot-header d-flex align-items-center gap-2">
+        <i class="bi bi-robot fs-4"></i>
+        <div>
+          <div class="fw-bold">CareerBot</div>
+          <div class="small opacity-75">AI agent · checks scams · finds jobs · tracks applications</div>
+        </div>
+        <div class="form-check form-switch ms-auto small">
+          <input class="form-check-input" type="checkbox" id="showTrace" checked>
+          <label class="form-check-label" for="showTrace">Show agent reasoning</label>
+        </div>
+      </div>
+      <div class="card-body chat-body" id="chat">
+        <div class="msg bot"><div class="bubble">Hi! I'm <strong>CareerBot</strong>, the CareerLink SA AI agent.
+          Ask me to find jobs, recommend jobs for you, check your applications, or paste any job advert and I'll tell you if it's a scam.</div></div>
+      </div>
+      <div class="px-3 pb-2" id="chips">
+        {% for s in suggestions %}<button type="button" class="btn btn-sm btn-outline-secondary rounded-pill me-1 mb-1 chip">{{ s }}</button>{% endfor %}
+      </div>
+      <div class="card-footer bg-white">
+        <form id="chatForm" class="d-flex gap-2">
+          <textarea id="msg" class="form-control" rows="1" placeholder="Type a message or paste a job advert…" required></textarea>
+          <button class="btn btn-brand"><i class="bi bi-send"></i></button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-body small">
+        <h6 class="fw-bold"><i class="bi bi-diagram-3"></i> How CareerBot works (AI agent)</h6>
+        <ol class="ps-3 mb-2">
+          <li><strong>Perceive</strong> – reads your message and remembers what it asked you before.</li>
+          <li><strong>Decide</strong> – an ML <em>intent classifier</em> (Naive Bayes) predicts what you want.</li>
+          <li><strong>Act</strong> – it chooses a <em>tool</em> and uses it by itself.</li>
+          <li><strong>Respond</strong> – it explains the result, and shows its reasoning.</li>
+        </ol>
+        <div class="fw-bold mb-1">Tools the agent can use</div>
+        <ul class="ps-3 mb-2">
+          <li><i class="bi bi-shield-check"></i> Fake-job detector (Logistic Regression)</li>
+          <li><i class="bi bi-search"></i> Job search (database)</li>
+          <li><i class="bi bi-stars"></i> Job recommender (TF-IDF)</li>
+          <li><i class="bi bi-clipboard-check"></i> Application &amp; interview tracker</li>
+        </ul>
+        <div class="text-muted">Intent classifier: {{ intent_eval.examples }} example questions, {{ intent_eval.intents }} intents,
+          {{ (intent_eval.accuracy * 100)|round|int }}% 5-fold cross-validation accuracy. When it is less than
+          40% sure, or the words are unfamiliar, it asks instead of guessing.</div>
+      </div>
+    </div>
+    <div class="card border-0 shadow-sm">
+      <div class="card-body small">
+        <h6 class="fw-bold">Try saying</h6>
+        <ul class="ps-3 mb-0">
+          <li>Find IT internships in Johannesburg</li>
+          <li>Recommend jobs for me <span class="text-muted">(log in as a student)</span></li>
+          <li>When is my interview?</li>
+          <li>Is this job real? <span class="text-muted">→ then paste the advert</span></li>
+          <li>What is the weather? <span class="text-muted">(see how it stays on topic)</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const chat = document.getElementById('chat');
+const form = document.getElementById('chatForm');
+const input = document.getElementById('msg');
+const chips = document.getElementById('chips');
+const showTrace = document.getElementById('showTrace');
+const levelClass = {scam: 'danger', suspicious: 'warning', genuine: 'success'};
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function addUser(text) {
+  const row = el('div', 'msg user');
+  row.appendChild(el('div', 'bubble', text));
+  chat.appendChild(row);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function addBot(r) {
+  const row = el('div', 'msg bot');
+  const bubble = el('div', 'bubble');
+  bubble.appendChild(el('div', 'bot-text', r.text));
+
+  if (r.check) {
+    const c = r.check, box = el('div', 'alert alert-' + levelClass[c.level] + ' mt-2 mb-0 p-2');
+    box.appendChild(el('div', 'fw-bold', c.pct + '% scam probability'));
+    const bar = el('div', 'progress mt-1'); bar.style.height = '6px';
+    const fill = el('div', 'progress-bar bg-' + levelClass[c.level]); fill.style.width = c.pct + '%';
+    bar.appendChild(fill); box.appendChild(bar);
+    const hl = el('div', 'ai-highlight bg-white border rounded p-2 mt-2 small');
+    c.highlight.forEach(([piece, kind]) => {
+      if (kind) { const m = el('mark', 'hl-' + kind, piece); hl.appendChild(m); }
+      else hl.appendChild(document.createTextNode(piece));
+    });
+    box.appendChild(hl);
+    if (c.reasons.length) box.appendChild(el('div', 'small mt-1', 'Warning signs: ' + c.reasons.join(', ')));
+    bubble.appendChild(box);
+  }
+
+  if (r.jobs && r.jobs.length) {
+    const list = el('div', 'list-group mt-2');
+    r.jobs.forEach(j => {
+      const a = el('a', 'list-group-item list-group-item-action small');
+      a.href = j.url;
+      const top = el('div', 'd-flex justify-content-between');
+      top.appendChild(el('strong', '', j.title));
+      if (j.match !== null) top.appendChild(el('span', 'badge bg-success', j.match + '% match'));
+      a.appendChild(top);
+      a.appendChild(el('div', 'text-muted', `${j.company} · ${j.location} · ${j.type} · closes ${j.deadline}`));
+      list.appendChild(a);
+    });
+    bubble.appendChild(list);
+  }
+
+  if (r.trace && r.trace.length) {
+    const t = el('div', 'agent-trace mt-2');
+    t.appendChild(el('div', 'fw-bold', 'Agent reasoning'));
+    r.trace.forEach(step => t.appendChild(el('div', '', '› ' + step)));
+    t.style.display = showTrace.checked ? '' : 'none';
+    bubble.appendChild(t);
+  }
+  row.appendChild(bubble);
+  chat.appendChild(row);
+  setChips(r.suggestions || []);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function setChips(list) {
+  chips.innerHTML = '';
+  list.forEach(s => {
+    const b = el('button', 'btn btn-sm btn-outline-secondary rounded-pill me-1 mb-1 chip', s);
+    b.type = 'button';
+    chips.appendChild(b);
+  });
+}
+
+async function send(text) {
+  addUser(text);
+  const typing = el('div', 'msg bot'); typing.appendChild(el('div', 'bubble text-muted', 'CareerBot is thinking…'));
+  chat.appendChild(typing); chat.scrollTop = chat.scrollHeight;
+  try {
+    const res = await fetch('{{ url_for("assistant_message") }}', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({message: text})
+    });
+    typing.remove();
+    addBot(await res.json());
+  } catch (e) {
+    typing.remove();
+    addBot({text: 'Sorry, something went wrong. Is the app still running?', trace: []});
+  }
+}
+
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  input.rows = 1;
+  send(text);
+});
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+});
+input.addEventListener('input', () => { input.rows = Math.min(6, Math.max(1, input.value.split('\n').length + Math.floor(input.value.length / 70))); });
+chips.addEventListener('click', e => { if (e.target.classList.contains('chip')) send(e.target.textContent); });
+showTrace.addEventListener('change', () => document.querySelectorAll('.agent-trace').forEach(t => t.style.display = showTrace.checked ? '' : 'none'));
+</script>
+{% endblock %}
