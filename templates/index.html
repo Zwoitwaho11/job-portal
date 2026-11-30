@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<section class="hero p-5 mb-4">
+  <h1 class="display-5 fw-bold">Find your first job or internship</h1>
+  <p class="lead">CareerLink SA connects students and graduates with verified companies across South Africa.</p>
+  <form class="row g-2 mt-3" action="{{ url_for('jobs') }}">
+    <div class="col-md-6"><input name="q" class="form-control form-control-lg" placeholder="Job title, keyword or company"></div>
+    <div class="col-md-4"><input name="location" class="form-control form-control-lg" placeholder="City, e.g. Johannesburg"></div>
+    <div class="col-md-2 d-grid"><button class="btn btn-warning btn-lg"><i class="bi bi-search"></i> Search</button></div>
+  </form>
+</section>
+
+<div class="row g-3 mb-4 text-center">
+  <div class="col-4"><div class="card stat-card p-3"><div class="num">{{ stats.jobs }}</div>Opportunities</div></div>
+  <div class="col-4"><div class="card stat-card p-3"><div class="num">{{ stats.companies }}</div>Verified companies</div></div>
+  <div class="col-4"><div class="card stat-card p-3"><div class="num">{{ stats.students }}</div>Students</div></div>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h3 class="mb-0">Latest opportunities</h3>
+  <a href="{{ url_for('jobs') }}">View all <i class="bi bi-arrow-right"></i></a>
+</div>
+<div class="row g-3">
+  {% for job in latest %}{% include "_job_card.html" %}{% else %}
+  <p class="text-muted">No open opportunities yet.</p>{% endfor %}
+</div>
+{% endblock %}

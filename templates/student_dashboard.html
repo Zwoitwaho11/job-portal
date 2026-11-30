@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}My Dashboard{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h2 class="mb-0">My Applications</h2>
+  <a href="{{ url_for('jobs') }}" class="btn btn-brand"><i class="bi bi-search"></i> Find more jobs</a>
+</div>
+
+{% if not profile.cv_file %}
+<div class="alert alert-warning"><i class="bi bi-exclamation-triangle"></i>
+  You haven't uploaded a CV yet. <a href="{{ url_for('student_profile') }}">Upload it now</a> so companies can see it.</div>
+{% endif %}
+
+<div class="row g-3 mb-4 text-center">
+  {% for s in ['Pending','Shortlisted','Accepted','Rejected'] %}
+  <div class="col-6 col-md-3"><div class="card stat-card p-3">
+    <div class="num">{{ apps|selectattr('status','equalto',s)|list|length }}</div>{{ s }}</div></div>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover mb-0 align-middle">
+      <thead class="table-light"><tr><th>Position</th><th>Company</th><th>Type</th><th>Applied</th><th>Status</th><th>Interview</th><th>PDF</th></tr></thead>
+      <tbody>
+      {% for a in apps %}
+        <tr>
+          <td><a href="{{ url_for('job_detail', job_id=a.job_id) }}">{{ a.title }}</a></td>
+          <td>{{ a.company_name }}</td>
+          <td><span class="badge type-{{ a.type }}">{{ a.type }}</span></td>
+          <td>{{ a.date_applied }}</td>
+          <td><span class="badge badge-{{ a.status }}">{{ a.status }}</span></td>
+          <td class="small">
+            {% if a.interview_date %}
+              <strong><i class="bi bi-calendar-check text-success"></i> {{ a.interview_date|pretty_date(a.interview_time) }}</strong><br>
+              {{ a.interview_type or '' }}
+              {% if a.interview_location %}<br>
+                {% if a.interview_location.startswith('http') %}<a href="{{ a.interview_location }}" target="_blank">Join meeting</a>
+                {% else %}{{ a.interview_location }}{% endif %}
+              {% endif %}
+              {% if a.interview_notes %}<br><span class="text-muted">{{ a.interview_notes }}</span>{% endif %}
+            {% else %}<span class="text-muted">-</span>{% endif %}
+          </td>
+          <td><a href="{{ url_for('confirmation', app_id=a.id) }}" target="_blank" class="btn btn-sm btn-outline-danger"
+                 title="Download confirmation"><i class="bi bi-file-earmark-pdf"></i></a></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="text-center text-muted p-4">You haven't applied for anything yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h4 class="mt-4"><i class="bi bi-bell"></i> Notifications</h4>
+<div class="card">
+  <ul class="list-group list-group-flush">
+  {% for n in inbox %}
+    <li class="list-group-item">
+      <div class="d-flex justify-content-between">
+        <strong>{{ n.subject }}</strong>
+        <small class="text-muted text-nowrap ms-2">{{ n.created_at }}
+          {% if n.emailed %}<span class="badge bg-success"><i class="bi bi-envelope-check"></i> emailed</span>{% endif %}</small>
+      </div>
+      <div class="small mt-1" style="white-space: pre-line">{{ n.message }}</div>
+    </li>
+  {% else %}
+    <li class="list-group-item text-muted">No notifications yet. You'll see updates about your applications here, and we'll also email them to you.</li>
+  {% endfor %}
+  </ul>
+</div>
+{% endblock %}

@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Applicants{% endblock %}
+{% block content %}
+<a href="{{ url_for('company_dashboard') }}" class="btn btn-link px-0 mb-2"><i class="bi bi-arrow-left"></i> Back to dashboard</a>
+<h2>Applicants for: {{ job.title }}</h2>
+<p class="text-muted">{{ apps|length }} applicant(s)</p>
+
+<div class="row g-3">
+{% for a in apps %}
+  <div class="col-md-6">
+    <div class="card p-3 h-100">
+      <div class="d-flex justify-content-between">
+        <h5 class="mb-1">{{ a.name }}</h5>
+        <span class="badge badge-{{ a.status }} align-self-start">{{ a.status }}</span>
+      </div>
+      <p class="small text-muted mb-2">{{ a.email }} · Applied {{ a.date_applied }} · Ref {{ a|app_ref }}
+        · <a href="{{ url_for('confirmation', app_id=a.id) }}" target="_blank"><i class="bi bi-file-earmark-pdf"></i> PDF</a></p>
+      <p class="mb-1"><strong>Course:</strong> {{ a.course or '-' }} ({{ a.institution or '-' }})</p>
+      <p class="mb-1"><strong>Skills:</strong> {{ a.skills or '-' }}</p>
+      {% if a.cover_note %}<p class="mb-1"><strong>Motivation:</strong> {{ a.cover_note }}</p>{% endif %}
+      <p class="mb-2"><strong>CV:</strong>
+        {% if a.cv_file %}<a href="{{ url_for('uploaded_file', filename=a.cv_file) }}" target="_blank"><i class="bi bi-file-earmark-pdf"></i> Download</a>
+        {% else %}<span class="text-muted">Not uploaded</span>{% endif %}</p>
+      {% if a.interview_date %}
+      <div class="alert alert-info py-2 small mb-2">
+        <i class="bi bi-calendar-check"></i> <strong>Interview:</strong> {{ a.interview_date|pretty_date(a.interview_time) }}<br>
+        {{ a.interview_type or '' }}{% if a.interview_location %} · {{ a.interview_location }}{% endif %}
+      </div>
+      {% endif %}
+      <form method="post" action="{{ url_for('update_status', app_id=a.id) }}" class="mt-auto status-form">
+        <div class="d-flex gap-2">
+          <select name="status" class="form-select form-select-sm status-select">
+            {% for s in ['Pending','Shortlisted','Accepted','Rejected'] %}
+            <option {% if a.status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+          </select>
+          <button class="btn btn-sm btn-brand text-nowrap"><i class="bi bi-envelope"></i> Update &amp; notify</button>
+        </div>
+        <div class="interview-fields border rounded p-2 mt-2 bg-light d-none">
+          <div class="small fw-bold mb-1"><i class="bi bi-calendar-plus"></i> Schedule an interview (optional)</div>
+          <div class="row g-2">
+            <div class="col-6"><input type="date" name="interview_date" class="form-control form-control-sm" value="{{ a.interview_date or '' }}"></div>
+            <div class="col-6"><input type="time" name="interview_time" class="form-control form-control-sm" value="{{ a.interview_time or '' }}"></div>
+            <div class="col-12">
+              <select name="interview_type" class="form-select form-select-sm">
+                {% for t in ['In person','Online (Teams / Zoom / Google Meet)','Phone call'] %}
+                <option {% if a.interview_type == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+              </select></div>
+            <div class="col-12"><input name="interview_location" class="form-control form-control-sm"
+              placeholder="Venue address or meeting link" value="{{ a.interview_location or '' }}"></div>
+            <div class="col-12"><input name="interview_notes" class="form-control form-control-sm"
+              placeholder="Notes, e.g. ask for Ms Mokoena at reception" value="{{ a.interview_notes or '' }}"></div>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+{% else %}
+  <p class="text-muted">No applications yet.</p>
+{% endfor %}
+</div>
+<script>
+  // Show the interview form only when "Shortlisted" is chosen
+  document.querySelectorAll('.status-form').forEach(form => {
+    const select = form.querySelector('.status-select');
+    const fields = form.querySelector('.interview-fields');
+    const toggle = () => fields.classList.toggle('d-none', select.value !== 'Shortlisted');
+    select.addEventListener('change', toggle);
+    toggle();
+  });
+</script>
+{% endblock %}

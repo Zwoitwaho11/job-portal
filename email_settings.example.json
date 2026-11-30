@@ -1,0 +1,7 @@
+{
+  "username": "youraddress@gmail.com",
+  "password": "your 16-letter app password",
+  "server": "smtp.gmail.com",
+  "port": 587,
+  "sender_name": "CareerLink SA"
+}

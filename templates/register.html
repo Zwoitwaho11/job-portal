@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Register{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-7">
+    <div class="card p-4">
+      <h3 class="mb-3 text-center">Create an account</h3>
+      <form method="post">
+        <div class="mb-3">
+          <label class="form-label">I am a…</label>
+          <div class="btn-group w-100" role="group">
+            <input type="radio" class="btn-check" name="role" id="r-student" value="student"
+              {% if form.get('role','student') == 'student' %}checked{% endif %}>
+            <label class="btn btn-outline-success" for="r-student"><i class="bi bi-mortarboard"></i> Student</label>
+            <input type="radio" class="btn-check" name="role" id="r-company" value="company"
+              {% if form.get('role') == 'company' %}checked{% endif %}>
+            <label class="btn btn-outline-success" for="r-company"><i class="bi bi-building"></i> Company</label>
+          </div>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-6"><label class="form-label">Full name</label>
+            <input name="name" class="form-control" value="{{ form.get('name','') }}" required></div>
+          <div class="col-md-6"><label class="form-label">Email</label>
+            <input type="email" name="email" class="form-control" value="{{ form.get('email','') }}" required></div>
+          <div class="col-12"><label class="form-label">Password (min 6 characters)</label>
+            <input type="password" name="password" class="form-control" minlength="6" required></div>
+        </div>
+
+        <div id="student-fields" class="row g-3 mt-1">
+          <div class="col-md-6"><label class="form-label">Course</label>
+            <input name="course" class="form-control" placeholder="e.g. Diploma in IT"></div>
+          <div class="col-md-6"><label class="form-label">Institution</label>
+            <input name="institution" class="form-control" placeholder="e.g. University of Johannesburg"></div>
+          <div class="col-12"><label class="form-label">Skills</label>
+            <input name="skills" class="form-control" placeholder="e.g. Python, Excel, Communication"></div>
+        </div>
+
+        <div id="company-fields" class="row g-3 mt-1 d-none">
+          <div class="col-md-6"><label class="form-label">Company name</label>
+            <input name="company_name" class="form-control"></div>
+          <div class="col-md-6"><label class="form-label">Industry</label>
+            <input name="industry" class="form-control" placeholder="e.g. IT, Finance"></div>
+          <div class="col-12"><label class="form-label">Location</label>
+            <input name="location" class="form-control" placeholder="e.g. Cape Town"></div>
+        </div>
+
+        <button class="btn btn-brand w-100 mt-4">Register</button>
+      </form>
+    </div>
+  </div>
+</div>
+<script>
+  function toggleFields() {
+    const isCompany = document.getElementById('r-company').checked;
+    document.getElementById('company-fields').classList.toggle('d-none', !isCompany);
+    document.getElementById('student-fields').classList.toggle('d-none', isCompany);
+  }
+  document.querySelectorAll('input[name=role]').forEach(r => r.addEventListener('change', toggleFields));
+  toggleFields();
+</script>
+{% endblock %}

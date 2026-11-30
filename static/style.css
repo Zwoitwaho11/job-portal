@@ -1,0 +1,17 @@
+:root { --brand: #0b5d4b; --brand-dark: #08463a; --accent: #f4b400; }
+body { background: #f5f7f6; }
+.brand-nav { background: var(--brand); }
+.hero { background: linear-gradient(135deg, var(--brand) 0%, var(--brand-dark) 100%); color: #fff; border-radius: 1rem; }
+.btn-brand { background: var(--brand); color: #fff; }
+.btn-brand:hover { background: var(--brand-dark); color: #fff; }
+.card { border: none; box-shadow: 0 1px 4px rgba(0,0,0,.08); border-radius: .75rem; }
+.job-card { transition: transform .15s, box-shadow .15s; }
+.job-card:hover { transform: translateY(-3px); box-shadow: 0 6px 16px rgba(0,0,0,.1); }
+.stat-card .num { font-size: 2rem; font-weight: 700; color: var(--brand); }
+.badge-Pending { background: #6c757d; }
+.badge-Shortlisted { background: #0d6efd; }
+.badge-Accepted { background: #198754; }
+.badge-Rejected { background: #dc3545; }
+.type-Job { background: #0b5d4b; }
+.type-Internship { background: #6f42c1; }
+.type-Learnership { background: #fd7e14; }

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Post a Job{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-8">
+    <div class="card p-4">
+      <h3 class="mb-3">Post a new opportunity</h3>
+      <form method="post">
+        <div class="row g-3">
+          <div class="col-md-8"><label class="form-label">Job title *</label>
+            <input name="title" class="form-control" value="{{ form.get('title','') }}" required></div>
+          <div class="col-md-4"><label class="form-label">Type *</label>
+            <select name="type" class="form-select" required>
+              {% for t in ['Internship','Job','Learnership'] %}<option>{{ t }}</option>{% endfor %}
+            </select></div>
+          <div class="col-md-6"><label class="form-label">Location *</label>
+            <input name="location" class="form-control" value="{{ form.get('location','') }}" placeholder="e.g. Johannesburg or Remote" required></div>
+          <div class="col-md-6"><label class="form-label">Closing date *</label>
+            <input type="date" name="deadline" class="form-control" required></div>
+          <div class="col-12"><label class="form-label">Description *</label>
+            <textarea name="description" class="form-control" rows="4" required>{{ form.get('description','') }}</textarea></div>
+          <div class="col-12"><label class="form-label">Requirements</label>
+            <textarea name="requirements" class="form-control" rows="3">{{ form.get('requirements','') }}</textarea></div>
+        </div>
+        <button class="btn btn-brand w-100 mt-4"><i class="bi bi-upload"></i> Publish</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

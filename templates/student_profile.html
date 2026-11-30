@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}My Profile{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-7">
+    <div class="card p-4">
+      <h3 class="mb-3">My Profile</h3>
+      <form method="post" enctype="multipart/form-data">
+        <div class="mb-3"><label class="form-label">Course</label>
+          <input name="course" class="form-control" value="{{ profile.course or '' }}"></div>
+        <div class="mb-3"><label class="form-label">Institution</label>
+          <input name="institution" class="form-control" value="{{ profile.institution or '' }}"></div>
+        <div class="mb-3"><label class="form-label">Skills</label>
+          <input name="skills" class="form-control" value="{{ profile.skills or '' }}"></div>
+        <div class="mb-3"><label class="form-label">CV (PDF or Word, max 5 MB)</label>
+          {% if profile.cv_file %}
+          <p class="small mb-1">Current CV: <a href="{{ url_for('uploaded_file', filename=profile.cv_file) }}" target="_blank">{{ profile.cv_file }}</a></p>
+          {% endif %}
+          <input type="file" name="cv" class="form-control" accept=".pdf,.doc,.docx"></div>
+        <button class="btn btn-brand w-100">Save profile</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
