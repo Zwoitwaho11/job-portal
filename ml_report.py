@@ -36,29 +36,38 @@ def main():
     m = ai.detector.train(feedback)
     took = time.time() - start
 
-    print(f" Algorithm      : Multinomial Naive Bayes (unigrams + bigrams, Laplace smoothing)")
+    print(" Experiment: 3 algorithms, same data, 3 tests")
+    print("   A = 5-fold cross-validation   B = separate test set   C = new-style adverts")
+    print(f" {'Algorithm':<28}{'A acc':>8}{'B acc':>8}{'C acc':>8}{'C F1':>8}")
+    for r in ai.detector.comparison:
+        star = " <- chosen" if r["name"] == m["name"] else ""
+        print(f" {r['name']:<28}{pct(r['cv']['accuracy']):>8}{pct(r['test']['accuracy']):>8}"
+              f"{pct(r['shift']['accuracy']):>8}{pct(r['shift']['f1']):>8}{star}")
+    print(LINE)
+    print(f" Production model: {m['name']} (unigrams + bigrams, Platt-calibrated probabilities)")
     print(f" Training data  : {m['train_samples']} labelled adverts  ({m['legit']} genuine / {m['scam']} scam)")
     print(f" Admin feedback : {m['feedback_samples']} extra examples learned from admin decisions")
     print(f" Vocabulary     : {len(ai.detector.model.vocab)} features")
-    print(f" Training time  : {took:.2f} seconds (training + 5-fold cross-validation)")
+    print(f" Training time  : {took:.2f} seconds (3 algorithms x 3 experiments + calibration)")
     print(LINE)
-    print(f" {'Metric':<12}{'5-fold cross-validation':>26}{'Unseen test set':>22}")
+    print(f" {'Metric':<12}{'A. 5-fold CV':>16}{'B. Test set':>16}{'C. New-style':>16}")
     for key, label in [("accuracy", "Accuracy"), ("precision", "Precision"), ("recall", "Recall"), ("f1", "F1-score")]:
-        print(f" {label:<12}{pct(m['cv'][key]):>26}{pct(m['test'][key]):>22}")
+        print(f" {label:<12}{pct(m['cv'][key]):>16}{pct(m['test'][key]):>16}{pct(m['shift'][key]):>16}")
     print(LINE)
     cv = m["cv"]
     print(" Confusion matrix (cross-validation, positive class = scam)")
     print(f"                     Predicted scam   Predicted genuine")
     print(f"   Actual scam       {cv['tp']:>10}       {cv['fn']:>10}")
     print(f"   Actual genuine    {cv['fp']:>10}       {cv['tn']:>10}")
-    if m["test"]["mistakes"]:
+    mistakes = m["test"]["mistakes"] + m["shift"]["mistakes"]
+    if mistakes:
         print(LINE)
-        print(" Mistakes on the unseen test set:")
-        for label, p, text in m["test"]["mistakes"]:
+        print(" Mistakes on unseen adverts (tests B and C):")
+        for label, p, text in mistakes:
             print(f"   actual={label:<6} scam prob={p:.2f}  {text[:60]}...")
     print(LINE)
     print(" Strongest scam indicators learned:")
-    print("   " + ", ".join(w for w, _ in ai.detector.model.top_indicators(n=12)))
+    print("   " + ", ".join(w for w, _ in ai.detector.model.top_indicators("scam", 12)))
     print(LINE)
 
     examples = sys.argv[1:] or [
@@ -70,7 +79,7 @@ def main():
     print(" Predictions:")
     for text in examples:
         p, reasons = ai.detector.score(text)
-        verdict = "SCAM      " if p >= ai.SCAM_THRESHOLD else "SUSPICIOUS" if p >= 0.35 else "GENUINE   "
+        verdict = "SCAM      " if p >= ai.SCAM_THRESHOLD else "SUSPICIOUS" if p >= ai.SUSPICIOUS_THRESHOLD else "GENUINE   "
         print(f"   [{verdict}] {p * 100:5.1f}%  {text[:58]}")
         if reasons:
             print(f"        warning signs: {', '.join(reasons)}")

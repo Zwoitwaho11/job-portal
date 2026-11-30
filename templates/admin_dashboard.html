@@ -77,7 +77,7 @@
           <td>{{ j.title }}</td><td>{{ j.company_name }}</td>
           <td><span class="badge type-{{ j.type }}">{{ j.type }}</span></td><td>{{ j.deadline }}</td>
           <td>{% set r = ((j.scam_score or 0) * 100)|round|int %}
-            <span class="badge {{ 'bg-danger' if r >= 60 else 'bg-warning text-dark' if r >= 35 else 'bg-success' }}">{{ r }}%</span>
+            <span class="badge {{ 'bg-danger' if r >= 60 else 'bg-warning text-dark' if r >= 40 else 'bg-success' }}">{{ r }}%</span>
             {% if j.flagged %}<span class="badge bg-dark">held</span>{% endif %}</td>
           <td class="text-end"><form method="post" action="{{ url_for('admin_delete_job', job_id=j.id) }}"
                 onsubmit="return confirm('Remove this job?')">
@@ -124,6 +124,28 @@
         <p class="text-muted small"><i class="bi bi-check-circle text-success"></i> No jobs waiting for review.</p>
         {% endfor %}
 
+        <h5 class="mt-4"><i class="bi bi-question-circle"></i> The AI is unsure – please label these (active learning)</h5>
+        <p class="small text-muted">These live jobs are the ones the AI is <strong>least sure</strong> about (closest to 50%).
+          Labelling these first teaches the model the most per click – see the experiment in the <a href="{{ url_for('ai_lab') }}#active">AI Lab</a>.</p>
+        {% for u in unsure %}
+        <div class="border rounded p-2 mb-2 small">
+          <div class="d-flex justify-content-between">
+            <strong>{{ u.job.title }}</strong>
+            <span class="badge bg-secondary">{{ (u.p * 100)|round|int }}% scam · {{ (u.u * 100)|round|int }}% unsure</span>
+          </div>
+          <div class="text-muted">{{ u.job.company_name }} · {{ u.job.description[:120] }}{% if u.job.description|length > 120 %}…{% endif %}</div>
+          <div class="mt-1 d-flex gap-2">
+            <form method="post" action="{{ url_for('ai_review', job_id=u.job.id, decision='legit') }}">
+              <button class="btn btn-sm btn-outline-success py-0"><i class="bi bi-check-lg"></i> Genuine</button></form>
+            <form method="post" action="{{ url_for('ai_review', job_id=u.job.id, decision='scam') }}"
+                  onsubmit="return confirm('Remove this job as a scam?')">
+              <button class="btn btn-sm btn-outline-danger py-0"><i class="bi bi-x-lg"></i> Scam (remove)</button></form>
+          </div>
+        </div>
+        {% else %}
+        <p class="text-muted small"><i class="bi bi-check-circle text-success"></i> The AI is confident about every live job.</p>
+        {% endfor %}
+
         <h5 class="mt-4"><i class="bi bi-search"></i> Test the AI</h5>
         <form method="post" action="{{ url_for('ai_check') }}">
           <textarea name="advert" class="form-control mb-2" rows="3" placeholder="Paste any job advert here, e.g. from a WhatsApp group…">{{ ai_check.text if ai_check else '' }}</textarea>
@@ -131,8 +153,8 @@
         </form>
         {% if ai_check %}
         {% set r = (ai_check.p * 100)|round|int %}
-        <div class="alert {{ 'alert-danger' if r >= 60 else 'alert-warning' if r >= 35 else 'alert-success' }} mt-2 mb-0">
-          <strong>{{ 'Likely SCAM' if r >= 60 else 'Suspicious' if r >= 35 else 'Looks genuine' }}: {{ r }}% scam probability</strong>
+        <div class="alert {{ 'alert-danger' if r >= 60 else 'alert-warning' if r >= 40 else 'alert-success' }} mt-2 mb-0">
+          <strong>{{ 'Likely SCAM' if r >= 60 else 'Suspicious' if r >= 40 else 'Looks genuine' }}: {{ r }}% scam probability</strong>
           {% if ai_check.reasons %}<div class="small mt-1">Warning signs: {{ ai_check.reasons|join(', ') }}</div>{% endif %}
         </div>
         {% endif %}
@@ -140,13 +162,13 @@
 
       <div class="col-lg-5">
         <h5><i class="bi bi-graph-up"></i> Model performance</h5>
-        <p class="small mb-2"><strong>Algorithm:</strong> Multinomial Naive Bayes text classifier (words + 2-word phrases, Laplace smoothing)<br>
+        <p class="small mb-2"><strong>Algorithm:</strong> {{ ml.name }} (chosen after comparing 3 algorithms – see the <a href="{{ url_for('ai_lab') }}">AI Lab</a>), words + 2-word phrases, Platt-calibrated probabilities<br>
           <strong>Training data:</strong> {{ ml.train_samples }} labelled adverts ({{ ml.legit }} genuine, {{ ml.scam }} scam){% if ml.feedback_samples %}, incl. {{ ml.feedback_samples }} from admin feedback{% endif %}</p>
         <table class="table table-sm small">
-          <thead><tr><th>Metric</th><th>5-fold cross-validation</th><th>Unseen test set ({{ ml.test.samples }})</th></tr></thead>
+          <thead><tr><th>Metric</th><th>5-fold CV</th><th>Test set ({{ ml.test.samples }})</th><th>New-style adverts ({{ ml.shift.samples }})</th></tr></thead>
           <tbody>
           {% for key, label in [('accuracy','Accuracy'),('precision','Precision'),('recall','Recall'),('f1','F1-score')] %}
-            <tr><td>{{ label }}</td><td>{{ (ml.cv[key] * 100)|round(1) }}%</td><td>{{ (ml.test[key] * 100)|round(1) }}%</td></tr>
+            <tr><td>{{ label }}</td><td>{{ (ml.cv[key] * 100)|round(1) }}%</td><td>{{ (ml.test[key] * 100)|round(1) }}%</td><td>{{ (ml.shift[key] * 100)|round(1) }}%</td></tr>
           {% endfor %}
           </tbody>
         </table>

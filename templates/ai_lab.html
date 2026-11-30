@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}AI Lab{% endblock %}
+{% block content %}
+<section class="hero p-4 p-md-5 mb-4">
+  <div class="small text-uppercase fw-bold opacity-75">Machine learning research</div>
+  <h1 class="h2 fw-bold">AI-Based Detection of Fraudulent Job Adverts Targeting South African Students</h1>
+  <p class="lead mb-0">Research question: <em>Can a machine-learning text classifier reliably tell genuine job adverts
+    from scams, and which algorithm works best on adverts it has never seen?</em></p>
+</section>
+
+{# ---------------- 1. Dataset ---------------- #}
+<h2 class="h4"><span class="badge bg-dark me-2">1</span>Dataset</h2>
+<div class="row g-3 mb-4 text-center">
+  <div class="col-6 col-md-3"><div class="card stat-card p-3"><div class="num">{{ ml.train_samples }}</div>Training adverts</div></div>
+  <div class="col-6 col-md-3"><div class="card stat-card p-3"><div class="num">{{ ml.legit }} / {{ ml.scam }}</div>Genuine / scam</div></div>
+  <div class="col-6 col-md-3"><div class="card stat-card p-3"><div class="num">{{ ml.test.samples }}</div>Separate test adverts</div></div>
+  <div class="col-6 col-md-3"><div class="card stat-card p-3"><div class="num">{{ ml.features }}</div>Features (words + phrases)</div></div>
+</div>
+
+{# ---------------- 2. Pipeline ---------------- #}
+<h2 class="h4"><span class="badge bg-dark me-2">2</span>How the AI works</h2>
+<div class="row g-2 mb-4 text-center small">
+  {% for icon, title, text in [
+    ('file-text', 'Job advert', 'Text pasted or posted by a company'),
+    ('funnel', 'Clean the text', 'Lower-case, remove stop-words; R amounts → “R amount”, numbers → “phone number”'),
+    ('grid-3x3', 'Features', 'Words + 2-word phrases (bigrams), e.g. “registration fee”'),
+    ('cpu', ml.name, 'Each feature gets a learned weight'),
+    ('sliders', 'Calibration', 'Platt scaling turns the score into an honest probability'),
+    ('shield-check', 'Decision', '≥ ' ~ (threshold*100)|int ~ '% → held for admin; ' ~ (suspicious*100)|int ~ '–' ~ (threshold*100 - 1)|int ~ '% → suspicious')] %}
+  <div class="col-6 col-md-2">
+    <div class="border rounded p-2 h-100 bg-white">
+      <i class="bi bi-{{ icon }} fs-3 text-primary"></i>
+      <div class="fw-bold">{{ title }}</div>
+      <div class="text-muted">{{ text }}</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{# ---------------- 3. Comparison ---------------- #}
+<h2 class="h4"><span class="badge bg-dark me-2">3</span>Experiment: comparing 3 algorithms</h2>
+<p class="small text-muted">Every algorithm was trained and tested on exactly the same data in three experiments:
+  <strong>(A)</strong> 5-fold cross-validation, <strong>(B)</strong> a separate test set never used for training, and
+  <strong>(C)</strong> a harder <em>“new-style adverts”</em> test: train only on the first {{ original_rows }} adverts and test on later adverts written in a different style
+  (genuine adverts that mention salaries, subtler scams). Experiment C shows how well each model copes with adverts it has never seen.</p>
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <div class="table-responsive">
+    <table class="table table-sm align-middle small bg-white">
+      <thead class="table-light"><tr><th>Algorithm</th><th>A. CV accuracy</th><th>B. Test accuracy</th><th>C. New-style accuracy</th><th>C. F1-score</th><th>Training time</th></tr></thead>
+      <tbody>
+      {% for r in comparison %}
+        <tr class="{{ 'table-success fw-bold' if r.name == ml.name else '' }}">
+          <td>{{ r.name }}{% if r.name == ml.name %} <span class="badge bg-success">chosen</span>{% endif %}</td>
+          <td>{{ (r.cv.accuracy*100)|round(1) }}%</td>
+          <td>{{ (r.test.accuracy*100)|round(1) }}%</td>
+          <td>{{ (r.shift.accuracy*100)|round(1) }}%</td>
+          <td>{{ (r.shift.f1*100)|round(1) }}%</td>
+          <td>{{ (r.train_time*1000)|round|int }} ms</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <div class="alert alert-light border small">
+      <strong>Finding:</strong> all three algorithms do very well on adverts similar to their training data (A and B).
+      The real difference shows in experiment C: <strong>{{ ml.name }}</strong> stays the most accurate on new-style adverts,
+      so it was chosen as the production model. Naive Bayes and k-NN wrongly flagged more genuine adverts (false positives)
+      because they relied on words like “R amount” that also appear in real adverts with salaries.
+    </div>
+  </div>
+  <div class="col-lg-5"><div class="card p-3 h-100">{{ compare_svg|safe }}</div></div>
+</div>
+
+{# ---------------- 4. Learning curve + confusion matrices ---------------- #}
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <h2 class="h4"><span class="badge bg-dark me-2">4</span>Learning curve</h2>
+    <p class="small text-muted">Accuracy on the separate test set when each model is trained on more and more adverts
+      (average of 3 random samples). More data → better accuracy; {{ ml.name }} learns fastest.</p>
+    <div class="card p-3">{{ curve_svg|safe }}</div>
+  </div>
+  <div class="col-lg-5">
+    <h2 class="h4"><span class="badge bg-dark me-2">5</span>Confusion matrices ({{ ml.name }})</h2>
+    {% for title, m in [('A. Cross-validation (' ~ ml.cv.samples ~ ' adverts)', ml.cv), ('C. New-style adverts (' ~ ml.shift.samples ~ ' adverts)', ml.shift)] %}
+    <div class="small fw-bold mt-2">{{ title }}</div>
+    <table class="table table-bordered table-sm small text-center mb-1 bg-white">
+      <tr><th></th><th>Predicted scam</th><th>Predicted genuine</th></tr>
+      <tr><th>Actual scam</th><td class="table-success">{{ m.tp }} <span class="text-muted">TP</span></td><td class="table-danger">{{ m.fn }} <span class="text-muted">FN</span></td></tr>
+      <tr><th>Actual genuine</th><td class="table-danger">{{ m.fp }} <span class="text-muted">FP</span></td><td class="table-success">{{ m.tn }} <span class="text-muted">TN</span></td></tr>
+    </table>
+    <div class="small text-muted mb-2">Precision {{ (m.precision*100)|round(1) }}% · Recall {{ (m.recall*100)|round(1) }}% · F1 {{ (m.f1*100)|round(1) }}%</div>
+    {% endfor %}
+    <div class="small text-muted">TP = scam caught · FN = scam missed · FP = genuine advert wrongly flagged · TN = genuine advert passed.</div>
+  </div>
+</div>
+
+{# ---------------- 6. What the model learned ---------------- #}
+<h2 class="h4"><span class="badge bg-dark me-2">6</span>What the model learned (explainable AI)</h2>
+<p class="small text-muted">The words and phrases with the biggest weights in the {{ ml.name }} model. Positive weight pushes towards
+  <span class="text-danger fw-bold">scam</span>, negative weight towards <span class="text-success fw-bold">genuine</span>.
+  The same weights are used to explain every single prediction.</p>
+<div class="card p-3 mb-4">{{ words_svg|safe }}</div>
+
+{# ---------------- 7. Active learning ---------------- #}
+<h2 class="h4" id="active"><span class="badge bg-dark me-2">7</span>Experiment: active learning (which adverts should a human label?)</h2>
+<p class="small text-muted">Labelling adverts costs human time. We simulated an admin who starts with {{ active.sizes[0] }} labelled adverts
+  and labels {{ active.sizes[1] - active.sizes[0] }} more at a time. <strong>Random:</strong> the next adverts are picked at random.
+  <strong>Active learning:</strong> the model picks the adverts it is <em>least sure about</em> (closest to 50%).
+  After every round the {{ ml.name }} model is retrained and tested on {{ active.eval_samples }} adverts it never saw
+  (average of {{ active.seeds }} runs).</p>
+<div class="row g-3 mb-4">
+  <div class="col-lg-7"><div class="card p-3">{{ active_svg|safe }}</div></div>
+  <div class="col-lg-5">
+    <div class="row g-2 text-center mb-2">
+      <div class="col-6"><div class="card stat-card p-2"><div class="num">{{ al_random_at }}%</div>Random, {{ al_n }} labels</div></div>
+      <div class="col-6"><div class="card stat-card p-2"><div class="num text-success">{{ al_active_at }}%</div>Active learning, {{ al_n }} labels</div></div>
+    </div>
+    <div class="alert alert-light border small mb-2">
+      <strong>Finding:</strong> with the same {{ al_n }} labelled adverts, active learning reached {{ al_active_at }}% accuracy
+      versus {{ al_random_at }}% for random labelling.
+      {% if al_active_95 %}It reached 95% accuracy after only <strong>{{ al_active_95 }}</strong> labels
+      {% if al_random_95 %}(random needed {{ al_random_95 }}){% else %}(random never reached 95% in this range){% endif %}.{% endif %}
+      This is why the admin dashboard shows the adverts the AI is unsure about first.
+    </div>
+  </div>
+</div>
+
+{# ---------------- 8. Try it ---------------- #}
+<h2 class="h4" id="try"><span class="badge bg-dark me-2">8</span>Try it yourself</h2>
+<div class="card p-3 mb-4">
+  {% with action = url_for('ai_lab') ~ '#try' %}{% include "_advert_check.html" %}{% endwith %}
+</div>
+
+{# ---------------- 8. Limitations ---------------- #}
+<h2 class="h4"><span class="badge bg-dark me-2">9</span>Limitations and future work</h2>
+<ul class="small mb-4">
+  <li>The dataset is small ({{ ml.train_samples }} adverts) and was compiled to reflect known South African scam patterns
+    (registration fees, WhatsApp-only contact, “no interview”), so real-world accuracy will be lower than these scores.</li>
+  <li>Human-in-the-loop: when an admin marks a held job as genuine or scam, it becomes new training data and the model retrains
+    (currently {{ ml.feedback_samples }} admin examples).</li>
+  <li>We also tried <strong>k-means clustering</strong> (unsupervised) to group scams into types. The groups overlapped heavily
+    (silhouette score ≈ 0.02), because most scams share the same tactics: an upfront fee, unrealistic pay and WhatsApp-only contact.</li>
+  <li>Future work: train on a large public dataset (e.g. EMSCAD, 17 880 adverts), try deep-learning models (e.g. BERT),
+    and collect real adverts from South African student WhatsApp/Facebook groups.</li>
+</ul>
+{% endblock %}
+

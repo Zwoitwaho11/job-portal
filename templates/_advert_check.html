@@ -1,0 +1,36 @@
+{# Public fake-job checker. Needs: check (or None), action (URL to post to) #}
+<form method="post" action="{{ action }}">
+  <textarea name="advert" class="form-control mb-2" rows="4" required
+    placeholder="Paste a job advert here, e.g. one you saw on WhatsApp or Facebook…">{{ check.text if check else '' }}</textarea>
+  <button class="btn btn-brand"><i class="bi bi-cpu"></i> Check with AI</button>
+  <span class="small text-muted ms-2">Try: “Earn R4000 weekly from home, pay R200 registration fee, WhatsApp 0821234567”</span>
+</form>
+{% if check %}
+  {% if check.error %}
+  <div class="alert alert-secondary mt-3 mb-0">{{ check.error }}</div>
+  {% else %}
+  {% set cls = {'scam': 'danger', 'suspicious': 'warning', 'genuine': 'success'}[check.level] %}
+  <div class="alert alert-{{ cls }} mt-3 mb-0" id="check-result">
+    <div class="d-flex align-items-center gap-3">
+      <div class="display-6 fw-bold">{{ check.pct }}%</div>
+      <div>
+        <div class="fw-bold">
+          {% if check.level == 'scam' %}<i class="bi bi-exclamation-octagon"></i> Likely a SCAM – do not pay any money
+          {% elif check.level == 'suspicious' %}<i class="bi bi-exclamation-triangle"></i> Suspicious – check the company before applying
+          {% else %}<i class="bi bi-check-circle"></i> Looks like a genuine advert{% endif %}
+        </div>
+        <div class="small">probability that this advert is a scam</div>
+      </div>
+    </div>
+    <div class="progress mt-2" style="height:8px"><div class="progress-bar bg-{{ cls }}" style="width: {{ check.pct }}%"></div></div>
+    {% if check.reasons %}
+    <div class="small mt-2"><strong>Why the AI thinks so (strongest warning signs):</strong>
+      {% for r in check.reasons %}<span class="badge bg-light text-danger border">{{ r }}</span> {% endfor %}</div>
+    {% endif %}
+    <div class="small fw-bold mt-3">How the AI read your advert:</div>
+    <div class="ai-highlight bg-white border rounded p-2 mt-1">{% for piece, kind, w in check.highlight %}{% if kind %}<mark class="hl-{{ kind }}" title="weight {{ '%+.2f'|format(w) }}">{{ piece }}</mark>{% else %}{{ piece }}{% endif %}{% endfor %}</div>
+    <div class="small mt-1"><mark class="hl-scam">red</mark> = pushes towards scam &nbsp; <mark class="hl-genuine">green</mark> = pushes towards genuine</div>
+    <div class="small mt-2 text-muted">The AI is a learning tool and can be wrong. A real employer never asks you to pay to get a job.</div>
+  </div>
+  {% endif %}
+{% endif %}

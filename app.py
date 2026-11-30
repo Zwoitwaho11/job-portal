@@ -19,6 +19,7 @@ from werkzeug.utils import secure_filename
 
 from confirmation_pdf import application_pdf
 import ai
+import charts
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "portal.db")
@@ -405,7 +406,19 @@ def inject_user():
 
 
 # ------------------------------------------------------------------ public pages
-@app.route("/")
+def check_advert(text):
+    """Run the fraud detector on pasted text and return a dict for the templates."""
+    text = (text or "").strip()[:5000]
+    if len(text) < 20:
+        return {"text": text, "error": "Please paste a longer advert (at least a sentence)."}
+    p, reasons = ai.detector.score(text)
+    pct = min(99, max(1, round(p * 100)))  # never show 0% or 100%: the AI is never certain
+    level = "scam" if p >= ai.SCAM_THRESHOLD else "suspicious" if p >= ai.SUSPICIOUS_THRESHOLD else "genuine"
+    return {"text": text, "p": p, "pct": pct, "level": level, "reasons": reasons,
+            "highlight": ai.detector.model.highlight(text)}
+
+
+@app.route("/", methods=["GET", "POST"])
 def index():
     db = get_db()
     latest = db.execute("""SELECT j.*, c.company_name FROM jobs j
@@ -417,7 +430,38 @@ def index():
         "companies": db.execute("SELECT COUNT(*) FROM companies WHERE approved=1").fetchone()[0],
         "students": db.execute("SELECT COUNT(*) FROM students").fetchone()[0],
     }
-    return render_template("index.html", latest=latest, stats=stats)
+    check = check_advert(request.form.get("advert")) if request.method == "POST" else None
+    return render_template("index.html", latest=latest, stats=stats, check=check)
+
+
+@app.route("/ai-lab", methods=["GET", "POST"])
+def ai_lab():
+    det = ai.detector
+    check = check_advert(request.form.get("advert")) if request.method == "POST" else None
+    comparison = det.comparison
+    pct = lambda x: round(x * 100, 1)
+    compare_svg = charts.grouped_bars(
+        ["A. Cross-validation", "B. Test set", "C. New-style adverts"],
+        [(r["name"], [pct(r["cv"]["accuracy"]), pct(r["test"]["accuracy"]), pct(r["shift"]["accuracy"])]) for r in comparison])
+    curves = det.learning_curves()
+    first = next(iter(curves.values()))
+    curve_svg = charts.line_chart([x for x, _ in first], [(n, [pct(a) for _, a in pts]) for n, pts in curves.items()],
+                                  x_title="Number of training adverts")
+    words = ([(w, v) for w, v in det.model.top_indicators("scam", 10)] +
+             [(w, -v) for w, v in det.model.top_indicators("legit", 8)])
+    words_svg = charts.diverging_bars(sorted(words, key=lambda x: -x[1]))
+    al = det.active_learning()
+    active_svg = charts.line_chart(al["sizes"], [("Random labelling", [pct(a) for a in al["random"]]),
+                                                 ("Active learning (least sure first)", [pct(a) for a in al["uncertainty"]])],
+                                   lo=75, hi=100, step=5, x_title="Number of adverts labelled by a human")
+    reach = lambda accs: next((n for n, a in zip(al["sizes"], accs) if a >= 0.95), None)
+    i = min(5, len(al["sizes"]) - 1)  # compare after the 6th round
+    al_stats = {"al_n": al["sizes"][i], "al_random_at": pct(al["random"][i]), "al_active_at": pct(al["uncertainty"][i]),
+                "al_random_95": reach(al["random"]), "al_active_95": reach(al["uncertainty"])}
+    return render_template("ai_lab.html", active=al, active_svg=active_svg, **al_stats, ml=det.metrics, comparison=comparison, check=check,
+                           compare_svg=compare_svg, curve_svg=curve_svg, words_svg=words_svg,
+                           original_rows=ai.ORIGINAL_STYLE_ROWS, threshold=ai.SCAM_THRESHOLD,
+                           suspicious=ai.SUSPICIOUS_THRESHOLD)
 
 
 @app.route("/jobs")
@@ -813,7 +857,18 @@ def admin_dashboard(ai_check=None):
     email_ready = bool(cfg["username"] and cfg["password"] and not cfg["username"].startswith("your"))
     flagged = [j for j in all_jobs if j["flagged"]]
     feedback_count = count("SELECT COUNT(*) FROM ml_feedback")
-    return render_template("admin_dashboard.html", stats=stats, by_status=by_status,
+    # Active learning: show the live jobs the AI is least sure about, so the admin labels the most useful ones first
+    labelled = {r[0] for r in db.execute("SELECT text FROM ml_feedback")}
+    unsure = []
+    for j in all_jobs:
+        text = job_ad_text(dict(j))
+        if j["flagged"] or text in labelled:
+            continue
+        p, reasons = ai.detector.score(text)
+        if ai.uncertainty(p) >= 0.25:  # between about 12% and 88%
+            unsure.append({"job": j, "p": p, "u": ai.uncertainty(p), "reasons": reasons})
+    unsure = sorted(unsure, key=lambda x: -x["u"])[:5]
+    return render_template("admin_dashboard.html", unsure=unsure, stats=stats, by_status=by_status,
                            companies=companies, jobs=all_jobs, students=students,
                            email_ready=email_ready, email_from=cfg["username"],
                            flagged=flagged, ml=ai.detector.metrics, feedback_count=feedback_count,
@@ -841,11 +896,11 @@ def ai_review(job_id, decision):
     job = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
     if not job:
         abort(404)
-    text = f"{job['title']}. {job['description']} {job['requirements'] or ''}"
+    text = job_ad_text(dict(job))
     db.execute("INSERT INTO ml_feedback (text, label, source) VALUES (?,?,?)", (text, decision, "admin review"))
     if decision == "legit":
         db.execute("UPDATE jobs SET flagged = 0 WHERE id=?", (job_id,))
-        msg = f"'{job['title']}' approved and published."
+        msg = f"'{job['title']}' confirmed as genuine."
     else:
         db.execute("DELETE FROM jobs WHERE id=?", (job_id,))
         msg = f"'{job['title']}' removed as a scam."
@@ -906,6 +961,7 @@ def not_found(e):
 
 
 init_db()
+ai.detector.warm_up()
 
 if __name__ == "__main__":
     app.run(debug=True)

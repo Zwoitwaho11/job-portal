@@ -52,22 +52,46 @@ Open your browser at **http://127.0.0.1:5000**
 
 ## 🤖 Artificial Intelligence / Machine Learning
 
-All AI code is in `ai.py` (plain Python, no extra libraries).
+**Research title:** *AI-Based Detection of Fraudulent Job Adverts Targeting South African Students*
+
+**Research question:** Can a machine-learning text classifier reliably tell genuine job adverts from scams,
+and which algorithm works best on adverts it has never seen?
+
+All AI code is in `ai.py` (plain Python, no extra libraries). Open **AI Lab** in the menu to see the results and charts.
 
 ### 1. Fake-job detector (supervised machine learning)
-- **Problem:** job scams are common in South Africa (fake "registration fees", WhatsApp-only recruiters).
-- **Model:** Multinomial **Naive Bayes** text classifier with Laplace smoothing.
-- **Features:** cleaned words + two-word phrases (bigrams). Rand amounts, phone numbers and emails are
-  turned into general tokens (`R amount`, `phone number`) so the model learns the *pattern*.
-- **Data:** `ml/job_posts_dataset.csv` (training, labelled `legit` / `scam`) and
-  `ml/test_set.csv` (a separate test set that is **never** used for training).
-- **Evaluation:** stratified 5-fold cross-validation + unseen test set → accuracy, precision, recall, F1, confusion matrix.
-- **In the app:** every new job is scored. Jobs with **≥ 60% scam probability** are hidden and sent to the
-  admin's **AI Fraud Detection** tab with the reasons. When the admin marks a job genuine or scam,
-  that decision is stored in `ml_feedback` and the model is **retrained**, so it learns from the admin.
-- **Explainability:** the words/phrases that pushed the prediction towards "scam" are shown.
-- **Limitation:** the dataset is small and was written to reflect known SA scam patterns, so real-world
-  accuracy will be lower than the reported scores. Future work: train on a large real dataset (e.g. EMSCAD, 17 880 adverts).
+- **Problem:** job scams targeting students are common in South Africa (fake "registration fees", WhatsApp-only recruiters, "no interview").
+- **Data:** `ml/job_posts_dataset.csv` (152 labelled adverts: 82 genuine, 70 scam) and `ml/test_set.csv`
+  (30 adverts that are **never** used for training).
+- **Features:** cleaned words + two-word phrases (bigrams). Rand amounts, phone numbers and emails become general tokens
+  (`R amount`, `phone number`) so the model learns the *pattern*, not one number.
+- **Experiment – 3 algorithms compared on the same data:**
+
+  | Algorithm | A. 5-fold CV | B. Test set | C. New-style adverts | C. F1 |
+  |---|---|---|---|---|
+  | Naive Bayes | 100% | 100% | 88.2% | 85.7% |
+  | **Logistic Regression (chosen)** | 99.3% | 100% | **97.1%** | **95.7%** |
+  | k-Nearest Neighbours (k=5) | 99.3% | 100% | 85.3% | 82.8% |
+
+  Test C trains on the first 118 adverts and tests on 34 later adverts written in a different style
+  (genuine adverts with salaries, subtler scams). It shows how each model copes with unseen styles.
+  **Logistic Regression** generalised best, so it is the production model.
+- **Calibration:** Platt scaling (fitted on cross-validation scores) turns the model's score into an honest probability.
+- **Learning curve:** accuracy as the training set grows from 10 to 120 adverts (shown in the AI Lab).
+- **In the app:**
+  - Anyone can paste an advert on the **home page** ("Is this job advert a scam?") and get a probability + warning signs.
+  - Every new job a company posts is scored. **≥ 60%** → hidden and sent to the admin's **AI Fraud Detection** tab;
+    40–59% → "suspicious".
+  - When the admin marks a job genuine or scam, the decision is stored in `ml_feedback` and the model is
+    **retrained** (human-in-the-loop learning).
+- **Active learning (experiment 2):** a simulated admin labels adverts 4 at a time. When the model picks the adverts it is
+  *least sure about* instead of random ones, it reaches **98.4% accuracy with 26 labels vs 89.1%** for random labelling
+  (95% after 26 labels instead of 38). The admin dashboard therefore shows **"The AI is unsure – please label these"**.
+- **Clustering (tried):** k-means on scam adverts gave overlapping groups (silhouette ≈ 0.02), because most scams share
+  the same tactics (upfront fee, unrealistic pay, WhatsApp-only contact).
+- **Explainability:** the words/phrases with the biggest learned weights are shown for every prediction.
+- **Limitation:** the dataset is small and was compiled to reflect known SA scam patterns, so real-world accuracy
+  will be lower. Future work: a large real dataset (e.g. EMSCAD, 17 880 adverts) and deep-learning models (BERT).
 
 Show the training report in Command Prompt:
 ```cmd
@@ -178,4 +202,4 @@ applications (id, job_id → jobs, student_id → students, status, cover_note, 
 - Companies must be approved by an admin before posting (blocks fake job scams)
 
 ## Future work
-Email notifications · AI job matching based on skills · interview scheduling · mobile app · PostgreSQL for production
+Larger real-world dataset · deep-learning models (BERT) · browser extension that checks adverts on social media · mobile app · PostgreSQL for production
