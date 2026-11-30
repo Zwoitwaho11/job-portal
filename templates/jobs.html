@@ -16,7 +16,15 @@
     <div class="col-md-2 d-grid"><button class="btn btn-brand"><i class="bi bi-funnel"></i> Filter</button></div>
   </div>
 </form>
-<p class="text-muted">{{ jobs|length }} result(s)</p>
+<div class="d-flex justify-content-between align-items-center mb-2">
+  <p class="text-muted mb-0">{{ jobs|length }} result(s)</p>
+  {% if matches %}
+  <div class="btn-group btn-group-sm">
+    <a href="{{ url_for('jobs', q=q, location=loc, type=typ) }}" class="btn btn-outline-secondary {% if sort != 'match' %}active{% endif %}">Closing soon</a>
+    <a href="{{ url_for('jobs', q=q, location=loc, type=typ, sort='match') }}" class="btn btn-outline-success {% if sort == 'match' %}active{% endif %}"><i class="bi bi-stars"></i> Best AI match</a>
+  </div>
+  {% endif %}
+</div>
 <div class="row g-3">
   {% for job in jobs %}{% include "_job_card.html" %}{% else %}
   <p class="text-muted">No jobs match your search. Try different filters.</p>{% endfor %}

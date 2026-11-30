@@ -11,6 +11,28 @@
   You haven't uploaded a CV yet. <a href="{{ url_for('student_profile') }}">Upload it now</a> so companies can see it.</div>
 {% endif %}
 
+{% if recs %}
+<div class="card p-3 mb-4 border-success">
+  <h5 class="mb-3"><i class="bi bi-stars text-success"></i> Recommended for you <small class="text-muted fw-normal">(AI matched to your course and skills)</small></h5>
+  <div class="row g-3">
+  {% for job, m in recs %}
+    <div class="col-md-4">
+      <div class="border rounded p-3 h-100">
+        <div class="d-flex justify-content-between"><strong>{{ job.title }}</strong>
+          <span class="badge {{ 'bg-success' if m.score >= 60 else 'bg-warning text-dark' if m.score >= 35 else 'bg-secondary' }} align-self-start">{{ m.score }}%</span></div>
+        <div class="small text-muted mb-2">{{ job.company_name }} · {{ job.location }}</div>
+        {% if m.have %}<div class="small"><i class="bi bi-check-circle text-success"></i> {{ m.have|join(', ') }}</div>{% endif %}
+        {% if m.missing %}<div class="small"><i class="bi bi-x-circle text-danger"></i> Missing: {{ m.missing|join(', ') }}</div>{% endif %}
+        <a href="{{ url_for('job_detail', job_id=job.id) }}" class="btn btn-sm btn-brand mt-2">View &amp; apply</a>
+      </div>
+    </div>
+  {% endfor %}
+  </div>
+</div>
+{% elif not profile.skills %}
+<div class="alert alert-info"><i class="bi bi-stars"></i> Add your skills to <a href="{{ url_for('student_profile') }}">your profile</a> to get AI job recommendations.</div>
+{% endif %}
+
 <div class="row g-3 mb-4 text-center">
   {% for s in ['Pending','Shortlisted','Accepted','Rejected'] %}
   <div class="col-6 col-md-3"><div class="card stat-card p-3">

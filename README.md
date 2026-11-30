@@ -50,6 +50,37 @@ Open your browser at **http://127.0.0.1:5000**
 
 ---
 
+## 🤖 Artificial Intelligence / Machine Learning
+
+All AI code is in `ai.py` (plain Python, no extra libraries).
+
+### 1. Fake-job detector (supervised machine learning)
+- **Problem:** job scams are common in South Africa (fake "registration fees", WhatsApp-only recruiters).
+- **Model:** Multinomial **Naive Bayes** text classifier with Laplace smoothing.
+- **Features:** cleaned words + two-word phrases (bigrams). Rand amounts, phone numbers and emails are
+  turned into general tokens (`R amount`, `phone number`) so the model learns the *pattern*.
+- **Data:** `ml/job_posts_dataset.csv` (training, labelled `legit` / `scam`) and
+  `ml/test_set.csv` (a separate test set that is **never** used for training).
+- **Evaluation:** stratified 5-fold cross-validation + unseen test set → accuracy, precision, recall, F1, confusion matrix.
+- **In the app:** every new job is scored. Jobs with **≥ 60% scam probability** are hidden and sent to the
+  admin's **AI Fraud Detection** tab with the reasons. When the admin marks a job genuine or scam,
+  that decision is stored in `ml_feedback` and the model is **retrained**, so it learns from the admin.
+- **Explainability:** the words/phrases that pushed the prediction towards "scam" are shown.
+- **Limitation:** the dataset is small and was written to reflect known SA scam patterns, so real-world
+  accuracy will be lower than the reported scores. Future work: train on a large real dataset (e.g. EMSCAD, 17 880 adverts).
+
+Show the training report in Command Prompt:
+```cmd
+python ml_report.py
+python ml_report.py "Earn R5000 weekly from home, pay R200 registration fee"
+```
+
+### 2. Job recommender (NLP)
+- **TF-IDF** vectors for each job and for the student's profile (course + skills), compared with **cosine similarity**.
+- **Match score** = 60% requirement coverage + 40% TF-IDF similarity, with the skills the student **has** and is **missing**.
+- Students see **"Recommended for you"**, an **AI match %** on every job and can sort by **Best AI match**.
+- Companies see applicants **ranked by AI match**.
+
 ## Application confirmation PDF
 
 Every application gets a reference number (e.g. `CL-2026-00005`) and a one-page

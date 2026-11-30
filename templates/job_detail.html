@@ -17,6 +17,21 @@
   </div>
   <div class="col-lg-4">
     <div class="card p-4">
+      {% if match %}
+      <div class="border rounded p-3 mb-3 bg-light">
+        <div class="d-flex justify-content-between align-items-center">
+          <strong><i class="bi bi-stars text-success"></i> AI match</strong>
+          <span class="fs-4 fw-bold {{ 'text-success' if match.score >= 60 else 'text-warning' if match.score >= 35 else 'text-secondary' }}">{{ match.score }}%</span>
+        </div>
+        <div class="progress my-2" style="height:8px"><div class="progress-bar bg-success" style="width: {{ match.score }}%"></div></div>
+        {% if match.have %}<div class="small"><i class="bi bi-check-circle text-success"></i> You have: {{ match.have|join(', ') }}</div>{% endif %}
+        {% if match.missing %}<div class="small"><i class="bi bi-x-circle text-danger"></i> Missing: {{ match.missing|join(', ') }}</div>{% endif %}
+        <div class="small text-muted mt-1">Based on your course and skills. <a href="{{ url_for('student_profile') }}">Update profile</a></div>
+      </div>
+      {% endif %}
+      {% if job.flagged %}
+      <div class="alert alert-warning small"><i class="bi bi-shield-exclamation"></i> Held for review by the AI fraud check ({{ (job.scam_score * 100)|round|int }}% risk). Not visible to students.</div>
+      {% endif %}
       {% if current_role == 'student' %}
         {% if applied %}
           <div class="alert alert-success"><i class="bi bi-check-circle"></i> You have applied for this position.<br>

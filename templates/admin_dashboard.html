@@ -36,13 +36,20 @@
   {% endfor %}
 </div>
 
-<ul class="nav nav-tabs" role="tablist">
-  <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#t-companies">Companies</button></li>
+{% if flagged %}
+<div class="alert alert-warning"><i class="bi bi-shield-exclamation"></i> <strong>{{ flagged|length }} job(s)</strong> were held by the AI fraud check and need your review.
+  <a href="#ai" onclick="document.querySelector('[data-bs-target=\'#t-ai\']').click()">Review now</a></div>
+{% endif %}
+
+<ul class="nav nav-tabs" role="tablist" id="ai">
+  <li class="nav-item"><button class="nav-link {% if not ai_check %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#t-companies">Companies</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-jobs">Jobs</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-students">Students</button></li>
+  <li class="nav-item"><button class="nav-link {% if ai_check %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#t-ai">
+    <i class="bi bi-cpu"></i> AI Fraud Detection {% if flagged %}<span class="badge bg-danger">{{ flagged|length }}</span>{% endif %}</button></li>
 </ul>
 <div class="tab-content card rounded-top-0">
-  <div class="tab-pane fade show active" id="t-companies">
+  <div class="tab-pane fade {% if not ai_check %}show active{% endif %}" id="t-companies">
     <div class="table-responsive"><table class="table mb-0 align-middle">
       <thead class="table-light"><tr><th>Company</th><th>Contact</th><th>Industry</th><th>Status</th><th></th></tr></thead>
       <tbody>{% for c in companies %}
@@ -64,11 +71,14 @@
   </div>
   <div class="tab-pane fade" id="t-jobs">
     <div class="table-responsive"><table class="table mb-0 align-middle">
-      <thead class="table-light"><tr><th>Title</th><th>Company</th><th>Type</th><th>Deadline</th><th></th></tr></thead>
+      <thead class="table-light"><tr><th>Title</th><th>Company</th><th>Type</th><th>Deadline</th><th>AI scam risk</th><th></th></tr></thead>
       <tbody>{% for j in jobs %}
         <tr>
           <td>{{ j.title }}</td><td>{{ j.company_name }}</td>
           <td><span class="badge type-{{ j.type }}">{{ j.type }}</span></td><td>{{ j.deadline }}</td>
+          <td>{% set r = ((j.scam_score or 0) * 100)|round|int %}
+            <span class="badge {{ 'bg-danger' if r >= 60 else 'bg-warning text-dark' if r >= 35 else 'bg-success' }}">{{ r }}%</span>
+            {% if j.flagged %}<span class="badge bg-dark">held</span>{% endif %}</td>
           <td class="text-end"><form method="post" action="{{ url_for('admin_delete_job', job_id=j.id) }}"
                 onsubmit="return confirm('Remove this job?')">
             <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form></td>
@@ -86,6 +96,75 @@
             <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form></td>
         </tr>{% endfor %}</tbody>
     </table></div>
+  </div>
+  <div class="tab-pane fade {% if ai_check %}show active{% endif %} p-3" id="t-ai">
+    <div class="row g-3">
+      <div class="col-lg-7">
+        <h5><i class="bi bi-shield-exclamation"></i> Jobs held for review</h5>
+        <p class="small text-muted">Jobs with a scam probability of {{ (threshold * 100)|int }}% or more are hidden from students until you decide.
+          Your decision is saved as new training data and the model is retrained, so <strong>the AI learns from you</strong>.</p>
+        {% for j in flagged %}
+        <div class="border rounded p-3 mb-2">
+          <div class="d-flex justify-content-between">
+            <strong>{{ j.title }}</strong>
+            <span class="badge bg-danger">{{ (j.scam_score * 100)|round|int }}% scam risk</span>
+          </div>
+          <div class="small text-muted">{{ j.company_name }} · {{ j.location }}</div>
+          <div class="small mt-1">{{ j.description[:180] }}{% if j.description|length > 180 %}…{% endif %}</div>
+          {% if j.scam_reasons %}<div class="small mt-1"><strong>Why the AI flagged it:</strong>
+            {% for r in j.scam_reasons.split(', ') %}<span class="badge bg-light text-danger border">{{ r }}</span> {% endfor %}</div>{% endif %}
+          <div class="mt-2 d-flex gap-2">
+            <form method="post" action="{{ url_for('ai_review', job_id=j.id, decision='legit') }}">
+              <button class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> Genuine, publish it</button></form>
+            <form method="post" action="{{ url_for('ai_review', job_id=j.id, decision='scam') }}">
+              <button class="btn btn-sm btn-danger"><i class="bi bi-x-lg"></i> Scam, remove it</button></form>
+          </div>
+        </div>
+        {% else %}
+        <p class="text-muted small"><i class="bi bi-check-circle text-success"></i> No jobs waiting for review.</p>
+        {% endfor %}
+
+        <h5 class="mt-4"><i class="bi bi-search"></i> Test the AI</h5>
+        <form method="post" action="{{ url_for('ai_check') }}">
+          <textarea name="advert" class="form-control mb-2" rows="3" placeholder="Paste any job advert here, e.g. from a WhatsApp group…">{{ ai_check.text if ai_check else '' }}</textarea>
+          <button class="btn btn-brand btn-sm"><i class="bi bi-cpu"></i> Analyse advert</button>
+        </form>
+        {% if ai_check %}
+        {% set r = (ai_check.p * 100)|round|int %}
+        <div class="alert {{ 'alert-danger' if r >= 60 else 'alert-warning' if r >= 35 else 'alert-success' }} mt-2 mb-0">
+          <strong>{{ 'Likely SCAM' if r >= 60 else 'Suspicious' if r >= 35 else 'Looks genuine' }}: {{ r }}% scam probability</strong>
+          {% if ai_check.reasons %}<div class="small mt-1">Warning signs: {{ ai_check.reasons|join(', ') }}</div>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="col-lg-5">
+        <h5><i class="bi bi-graph-up"></i> Model performance</h5>
+        <p class="small mb-2"><strong>Algorithm:</strong> Multinomial Naive Bayes text classifier (words + 2-word phrases, Laplace smoothing)<br>
+          <strong>Training data:</strong> {{ ml.train_samples }} labelled adverts ({{ ml.legit }} genuine, {{ ml.scam }} scam){% if ml.feedback_samples %}, incl. {{ ml.feedback_samples }} from admin feedback{% endif %}</p>
+        <table class="table table-sm small">
+          <thead><tr><th>Metric</th><th>5-fold cross-validation</th><th>Unseen test set ({{ ml.test.samples }})</th></tr></thead>
+          <tbody>
+          {% for key, label in [('accuracy','Accuracy'),('precision','Precision'),('recall','Recall'),('f1','F1-score')] %}
+            <tr><td>{{ label }}</td><td>{{ (ml.cv[key] * 100)|round(1) }}%</td><td>{{ (ml.test[key] * 100)|round(1) }}%</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        <div class="small fw-bold">Confusion matrix (cross-validation)</div>
+        <table class="table table-bordered table-sm small text-center mb-2" style="max-width:320px">
+          <tr><th></th><th>Predicted scam</th><th>Predicted genuine</th></tr>
+          <tr><th>Actual scam</th><td class="table-success">{{ ml.cv.tp }}</td><td class="table-danger">{{ ml.cv.fn }}</td></tr>
+          <tr><th>Actual genuine</th><td class="table-danger">{{ ml.cv.fp }}</td><td class="table-success">{{ ml.cv.tn }}</td></tr>
+        </table>
+        <p class="small text-muted">Note: the dataset is small and was written to reflect common South African job-scam patterns,
+          so real-world accuracy will be lower. Admin feedback keeps improving the model.</p>
+        <div class="small fw-bold mb-1">Strongest scam indicators the model learned</div>
+        <div class="mb-3">{% for word, w in indicators %}<span class="badge bg-light text-danger border me-1 mb-1">{{ word }}</span>{% endfor %}</div>
+        <form method="post" action="{{ url_for('ai_retrain') }}">
+          <button class="btn btn-outline-success btn-sm"><i class="bi bi-arrow-repeat"></i> Retrain model{% if feedback_count %} ({{ feedback_count }} feedback){% endif %}</button>
+        </form>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}

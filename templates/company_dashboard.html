@@ -23,7 +23,9 @@
       <tbody>
       {% for j in jobs %}
         <tr>
-          <td>{{ j.title }}</td>
+          <td>{{ j.title }}
+            {% if j.flagged %}<br><span class="badge bg-warning text-dark"><i class="bi bi-shield-exclamation"></i> Under AI review</span>
+            {% else %}<br><span class="badge bg-light text-success border"><i class="bi bi-shield-check"></i> Passed AI check</span>{% endif %}</td>
           <td><span class="badge type-{{ j.type }}">{{ j.type }}</span></td>
           <td>{{ j.location }}</td>
           <td>{{ j.deadline }}</td>

@@ -18,6 +18,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
 from confirmation_pdf import application_pdf
+import ai
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "portal.db")
@@ -90,6 +91,13 @@ CREATE TABLE IF NOT EXISTS applications (
     applied_at TEXT,
     UNIQUE (job_id, student_id)
 );
+CREATE TABLE IF NOT EXISTS ml_feedback (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    text TEXT NOT NULL,
+    label TEXT NOT NULL CHECK (label IN ('legit','scam')),
+    source TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
 CREATE TABLE IF NOT EXISTS notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -112,10 +120,28 @@ def init_db():
     for col in INTERVIEW_COLUMNS + ["applied_at"]:
         if col not in existing:
             db.execute(f"ALTER TABLE applications ADD COLUMN {col} TEXT")
+    job_cols = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
+    for col, kind in [("scam_score", "REAL"), ("scam_reasons", "TEXT"), ("flagged", "INTEGER NOT NULL DEFAULT 0")]:
+        if col not in job_cols:
+            db.execute(f"ALTER TABLE jobs ADD COLUMN {col} {kind}")
     if db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         seed(db)
+    # Train the AI model (dataset + admin feedback), then score any jobs that have no AI score yet
+    train_ai(db)
+    for job in db.execute("SELECT id, title, description, requirements FROM jobs WHERE scam_score IS NULL").fetchall():
+        p, reasons = ai.detector.score(f"{job[1]}. {job[2]} {job[3] or ''}")
+        db.execute("UPDATE jobs SET scam_score=?, scam_reasons=? WHERE id=?", (p, ", ".join(reasons), job[0]))
     db.commit()
     db.close()
+
+
+def train_ai(db):
+    feedback = [(r[0], r[1]) for r in db.execute("SELECT text, label FROM ml_feedback")]
+    return ai.detector.train(feedback)
+
+
+def job_ad_text(f):
+    return f"{f['title']}. {f['description']} {f.get('requirements') or ''}"
 
 
 # ------------------------------------------------------------------ email
@@ -384,7 +410,7 @@ def index():
     db = get_db()
     latest = db.execute("""SELECT j.*, c.company_name FROM jobs j
                            JOIN companies c ON c.user_id = j.company_id
-                           WHERE c.approved = 1 AND j.deadline >= date('now')
+                           WHERE c.approved = 1 AND j.flagged = 0 AND j.deadline >= date('now')
                            ORDER BY j.id DESC LIMIT 6""").fetchall()
     stats = {
         "jobs": db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0],
@@ -401,7 +427,7 @@ def jobs():
     typ = request.args.get("type", "").strip()
     sql = """SELECT j.*, c.company_name FROM jobs j
              JOIN companies c ON c.user_id = j.company_id
-             WHERE c.approved = 1 AND j.deadline >= date('now')"""
+             WHERE c.approved = 1 AND j.flagged = 0 AND j.deadline >= date('now')"""
     params = []
     if q:
         sql += " AND (j.title LIKE ? OR j.description LIKE ? OR c.company_name LIKE ?)"
@@ -414,7 +440,26 @@ def jobs():
         params.append(typ)
     sql += " ORDER BY j.deadline"
     results = get_db().execute(sql, params).fetchall()
-    return render_template("jobs.html", jobs=results, q=q, loc=loc, typ=typ)
+    sort = request.args.get("sort", "")
+    matches = {}
+    profile_text = student_profile_text()
+    if profile_text:
+        all_open = get_db().execute("""SELECT j.* FROM jobs j JOIN companies c ON c.user_id = j.company_id
+                                       WHERE c.approved = 1 AND j.flagged = 0 AND j.deadline >= date('now')""").fetchall()
+        matches = {j["id"]: m for j, m in ai.recommend(profile_text, all_open)}
+        if sort == "match":
+            results = sorted(results, key=lambda j: matches.get(j["id"], {"score": 0})["score"], reverse=True)
+    return render_template("jobs.html", jobs=results, q=q, loc=loc, typ=typ, matches=matches, sort=sort)
+
+
+def student_profile_text(student_id=None):
+    """Course + skills of a student, used by the AI recommender."""
+    if student_id is None:
+        if session.get("role") != "student":
+            return ""
+        student_id = session["user_id"]
+    row = get_db().execute("SELECT course, skills FROM students WHERE user_id=?", (student_id,)).fetchone()
+    return f"{row['course'] or ''} {row['skills'] or ''}".strip() if row else ""
 
 
 @app.route("/jobs/<int:job_id>")
@@ -425,11 +470,20 @@ def job_detail(job_id):
                      (job_id,)).fetchone()
     if not job:
         abort(404)
+    if job["flagged"] and not (session.get("role") == "admin" or
+                               (session.get("role") == "company" and session.get("user_id") == job["company_id"])):
+        abort(404)
     applied = None
+    match_info = None
     if session.get("role") == "student":
         applied = db.execute("SELECT * FROM applications WHERE job_id=? AND student_id=?",
                              (job_id, session["user_id"])).fetchone()
-    return render_template("job_detail.html", job=job, applied=applied)
+        profile_text = student_profile_text()
+        if profile_text:
+            all_open = db.execute("""SELECT j.* FROM jobs j JOIN companies c ON c.user_id = j.company_id
+                                     WHERE c.approved = 1 AND j.flagged = 0""").fetchall()
+            match_info = next((m for j, m in ai.recommend(profile_text, all_open) if j["id"] == job_id), None)
+    return render_template("job_detail.html", job=job, applied=applied, match=match_info)
 
 
 # ------------------------------------------------------------------ auth
@@ -504,7 +558,12 @@ def student_dashboard():
     profile = db.execute("SELECT * FROM students WHERE user_id=?", (session["user_id"],)).fetchone()
     inbox = db.execute("SELECT * FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 10",
                        (session["user_id"],)).fetchall()
-    return render_template("student_dashboard.html", apps=apps, profile=profile, inbox=inbox)
+    open_jobs = db.execute("""SELECT j.*, c.company_name FROM jobs j JOIN companies c ON c.user_id = j.company_id
+                              WHERE c.approved = 1 AND j.flagged = 0 AND j.deadline >= date('now')
+                              AND j.id NOT IN (SELECT job_id FROM applications WHERE student_id = ?)""",
+                           (session["user_id"],)).fetchall()
+    recs = [(j, m) for j, m in ai.recommend(student_profile_text(), open_jobs, top_n=3) if m["score"] > 0]
+    return render_template("student_dashboard.html", apps=apps, profile=profile, inbox=inbox, recs=recs)
 
 
 @app.route("/student/profile", methods=["GET", "POST"])
@@ -535,7 +594,7 @@ def student_profile():
 @login_required("student")
 def apply(job_id):
     db = get_db()
-    job = db.execute("SELECT * FROM jobs WHERE id=? AND deadline >= date('now')", (job_id,)).fetchone()
+    job = db.execute("SELECT * FROM jobs WHERE id=? AND flagged = 0 AND deadline >= date('now')", (job_id,)).fetchone()
     if not job:
         flash("This job is closed or does not exist.", "danger")
         return redirect(url_for("jobs"))
@@ -612,12 +671,19 @@ def post_job():
         if not all([f.get("title"), f.get("type"), f.get("location"), f.get("description"), f.get("deadline")]):
             flash("Please fill in all required fields.", "danger")
             return render_template("post_job.html", form=f)
-        get_db().execute("""INSERT INTO jobs (company_id,title,type,location,description,requirements,deadline)
-                            VALUES (?,?,?,?,?,?,?)""",
-                         (session["user_id"], f["title"], f["type"], f["location"],
-                          f["description"], f.get("requirements"), f["deadline"]))
+        p, reasons = ai.detector.score(job_ad_text(f))
+        flagged = 1 if p >= ai.SCAM_THRESHOLD else 0
+        get_db().execute("""INSERT INTO jobs (company_id,title,type,location,description,requirements,deadline,
+                                             scam_score,scam_reasons,flagged)
+                            VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                         (session["user_id"], f["title"], f["type"], f["location"], f["description"],
+                          f.get("requirements"), f["deadline"], p, ", ".join(reasons), flagged))
         get_db().commit()
-        flash("Job posted successfully!", "success")
+        if flagged:
+            flash(f"Your job was held for review by our AI fraud check ({p:.0%} risk). An admin will review it "
+                  f"before it is published.", "warning")
+        else:
+            flash("Job posted successfully! It passed the AI fraud check.", "success")
         return redirect(url_for("company_dashboard"))
     return render_template("post_job.html", form={})
 
@@ -644,7 +710,14 @@ def applicants(job_id):
                          JOIN users u ON u.id = a.student_id
                          JOIN students s ON s.user_id = a.student_id
                          WHERE a.job_id = ? ORDER BY a.id""", (job_id,)).fetchall()
-    return render_template("applicants.html", job=job, apps=apps)
+    # AI ranking: score every applicant against this job
+    all_jobs = db.execute("SELECT * FROM jobs").fetchall()
+    index = ai.TfidfIndex([ai.job_text(j) for j in all_jobs])
+    matches = {a["id"]: ai.match(f"{a['course'] or ''} {a['skills'] or ''}", job, index) for a in apps}
+    sort = request.args.get("sort", "match")
+    if sort == "match":
+        apps = sorted(apps, key=lambda a: matches[a["id"]]["score"], reverse=True)
+    return render_template("applicants.html", job=job, apps=apps, matches=matches, sort=sort)
 
 
 @app.route("/company/applications/<int:app_id>/status", methods=["POST"])
@@ -720,7 +793,7 @@ def uploaded_file(filename):
 # ------------------------------------------------------------------ admin
 @app.route("/admin")
 @login_required("admin")
-def admin_dashboard():
+def admin_dashboard(ai_check=None):
     db = get_db()
     count = lambda sql: db.execute(sql).fetchone()[0]
     stats = {
@@ -738,9 +811,58 @@ def admin_dashboard():
                              JOIN students s ON s.user_id = u.id ORDER BY u.name""").fetchall()
     cfg = mail_settings()
     email_ready = bool(cfg["username"] and cfg["password"] and not cfg["username"].startswith("your"))
+    flagged = [j for j in all_jobs if j["flagged"]]
+    feedback_count = count("SELECT COUNT(*) FROM ml_feedback")
     return render_template("admin_dashboard.html", stats=stats, by_status=by_status,
                            companies=companies, jobs=all_jobs, students=students,
-                           email_ready=email_ready, email_from=cfg["username"])
+                           email_ready=email_ready, email_from=cfg["username"],
+                           flagged=flagged, ml=ai.detector.metrics, feedback_count=feedback_count,
+                           threshold=ai.SCAM_THRESHOLD, ai_check=ai_check,
+                           indicators=ai.detector.model.top_indicators(n=12))
+
+
+@app.route("/admin/ai/check", methods=["POST"])
+@login_required("admin")
+def ai_check():
+    text = request.form.get("advert", "").strip()
+    if not text:
+        return redirect(url_for("admin_dashboard"))
+    p, reasons = ai.detector.score(text)
+    return admin_dashboard(ai_check={"text": text, "p": p, "reasons": reasons})
+
+
+@app.route("/admin/ai/jobs/<int:job_id>/<decision>", methods=["POST"])
+@login_required("admin")
+def ai_review(job_id, decision):
+    """Admin confirms the AI's decision. The answer becomes new training data (the model learns)."""
+    if decision not in ("legit", "scam"):
+        abort(400)
+    db = get_db()
+    job = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if not job:
+        abort(404)
+    text = f"{job['title']}. {job['description']} {job['requirements'] or ''}"
+    db.execute("INSERT INTO ml_feedback (text, label, source) VALUES (?,?,?)", (text, decision, "admin review"))
+    if decision == "legit":
+        db.execute("UPDATE jobs SET flagged = 0 WHERE id=?", (job_id,))
+        msg = f"'{job['title']}' approved and published."
+    else:
+        db.execute("DELETE FROM jobs WHERE id=?", (job_id,))
+        msg = f"'{job['title']}' removed as a scam."
+    db.commit()
+    m = train_ai(db)
+    flash(f"{msg} The AI model was retrained with your feedback "
+          f"({m['train_samples']} training examples).", "success")
+    return redirect(url_for("admin_dashboard") + "#ai")
+
+
+@app.route("/admin/ai/retrain", methods=["POST"])
+@login_required("admin")
+def ai_retrain():
+    m = train_ai(get_db())
+    flash(f"Model retrained on {m['train_samples']} examples. Cross-validation accuracy "
+          f"{m['cv']['accuracy']:.0%}, test accuracy {m['test']['accuracy']:.0%}.", "success")
+    return redirect(url_for("admin_dashboard") + "#ai")
 
 
 @app.route("/admin/companies/<int:cid>/toggle", methods=["POST"])

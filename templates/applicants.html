@@ -3,7 +3,13 @@
 {% block content %}
 <a href="{{ url_for('company_dashboard') }}" class="btn btn-link px-0 mb-2"><i class="bi bi-arrow-left"></i> Back to dashboard</a>
 <h2>Applicants for: {{ job.title }}</h2>
-<p class="text-muted">{{ apps|length }} applicant(s)</p>
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <p class="text-muted mb-0">{{ apps|length }} applicant(s)</p>
+  <div class="btn-group btn-group-sm">
+    <a href="{{ url_for('applicants', job_id=job.id, sort='match') }}" class="btn btn-outline-success {% if sort == 'match' %}active{% endif %}"><i class="bi bi-stars"></i> AI ranking</a>
+    <a href="{{ url_for('applicants', job_id=job.id, sort='date') }}" class="btn btn-outline-secondary {% if sort != 'match' %}active{% endif %}">Date applied</a>
+  </div>
+</div>
 
 <div class="row g-3">
 {% for a in apps %}
@@ -15,6 +21,11 @@
       </div>
       <p class="small text-muted mb-2">{{ a.email }} · Applied {{ a.date_applied }} · Ref {{ a|app_ref }}
         · <a href="{{ url_for('confirmation', app_id=a.id) }}" target="_blank"><i class="bi bi-file-earmark-pdf"></i> PDF</a></p>
+      {% set m = matches[a.id] %}
+      <div class="mb-2">
+        <span class="badge {{ 'bg-success' if m.score >= 60 else 'bg-warning text-dark' if m.score >= 35 else 'bg-secondary' }}"><i class="bi bi-stars"></i> {{ m.score }}% AI match</span>
+        {% if m.missing %}<span class="small text-muted ms-1">Missing: {{ m.missing|join(', ') }}</span>{% endif %}
+      </div>
       <p class="mb-1"><strong>Course:</strong> {{ a.course or '-' }} ({{ a.institution or '-' }})</p>
       <p class="mb-1"><strong>Skills:</strong> {{ a.skills or '-' }}</p>
       {% if a.cover_note %}<p class="mb-1"><strong>Motivation:</strong> {{ a.cover_note }}</p>{% endif %}
