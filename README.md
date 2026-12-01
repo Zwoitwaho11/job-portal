@@ -218,6 +218,13 @@ applications (id, job_id → jobs, student_id → students, status, cover_note, 
 ```
 
 ## Security
+- **Login lockout:** 5 wrong passwords lock the account for 15 minutes (stops password guessing / brute force)
+- **CSRF protection:** every form and CareerBot request carries a secret per-session token; requests without it are rejected
+- **Strong passwords:** at least 8 characters with letters and numbers
+- **Automatic logout** after 30 minutes without activity (shared campus computers)
+- **Secret key:** random, created automatically in `secret_key.txt` (not uploaded to GitHub) or from the `SECRET_KEY` environment variable
+- **Security headers:** Content-Security-Policy, X-Frame-Options DENY (no clickjacking), X-Content-Type-Options nosniff; cookies are HttpOnly and SameSite=Lax
+- **Debug mode off** by default (turn on for development with `set FLASK_DEBUG=1`)
 - Passwords are hashed (Werkzeug PBKDF2), never stored as plain text
 - Role-based access: each page checks the logged-in user's role
 - SQL queries use parameters, which protects against SQL injection

@@ -1,5 +1,5 @@
 {# Public fake-job checker. Needs: check (or None), action (URL to post to) #}
-<form method="post" action="{{ action }}">
+<form method="post" action="{{ action }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <textarea name="advert" class="form-control mb-2" rows="4" required
     placeholder="Paste a job advert here, e.g. one you saw on WhatsApp or Facebook…">{{ check.text if check else '' }}</textarea>
   <button class="btn btn-brand"><i class="bi bi-cpu"></i> Check with AI</button>

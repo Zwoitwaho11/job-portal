@@ -44,7 +44,7 @@
             <i class="bi bi-file-earmark-pdf"></i> Download confirmation PDF</a>
         {% else %}
           <h5>Apply now</h5>
-          <form method="post" action="{{ url_for('apply', job_id=job.id) }}">
+          <form method="post" action="{{ url_for('apply', job_id=job.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <textarea name="cover_note" class="form-control mb-2" rows="4"
               placeholder="Short motivation (optional)"></textarea>
             <p class="small text-muted">Your profile and uploaded CV will be shared with the company.</p>

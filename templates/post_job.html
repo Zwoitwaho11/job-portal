@@ -5,7 +5,7 @@
   <div class="col-md-8">
     <div class="card p-4">
       <h3 class="mb-3">Post a new opportunity</h3>
-      <form method="post">
+      <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="row g-3">
           <div class="col-md-8"><label class="form-label">Job title *</label>
             <input name="title" class="form-control" value="{{ form.get('title','') }}" required></div>

@@ -13,7 +13,7 @@
   <h5><i class="bi bi-envelope"></i> Email notifications</h5>
   {% if email_ready %}
     <p class="mb-2 text-success"><i class="bi bi-check-circle"></i> Set up. Emails are sent from <strong>{{ email_from }}</strong>.</p>
-    <form method="post" action="{{ url_for('test_email') }}" class="d-flex gap-2">
+    <form method="post" action="{{ url_for('test_email') }}" class="d-flex gap-2"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="email" name="to" class="form-control form-control-sm" placeholder="Send a test email to…" required>
       <button class="btn btn-sm btn-brand text-nowrap">Send test</button>
     </form>
@@ -60,12 +60,12 @@
             {% else %}<span class="badge bg-warning text-dark">Not provided</span>{% endif %}</td>
           <td>{% if c.approved %}<span class="badge bg-success">Approved</span>{% else %}<span class="badge bg-warning text-dark">Pending</span>{% endif %}</td>
           <td class="text-end text-nowrap">
-            <form method="post" action="{{ url_for('toggle_company', cid=c.user_id) }}" class="d-inline">
+            <form method="post" action="{{ url_for('toggle_company', cid=c.user_id) }}" class="d-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn btn-sm {% if c.approved %}btn-outline-warning{% else %}btn-success{% endif %}">
                 {% if c.approved %}Suspend{% else %}Approve{% endif %}</button>
             </form>
             <form method="post" action="{{ url_for('admin_delete_user', uid=c.user_id) }}" class="d-inline"
-                  onsubmit="return confirm('Delete this company and all its jobs?')">
+                  onsubmit="return confirm('Delete this company and all its jobs?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
             </form>
           </td>
@@ -83,7 +83,7 @@
             <span class="badge {{ 'bg-danger' if r >= 60 else 'bg-warning text-dark' if r >= 40 else 'bg-success' }}">{{ r }}%</span>
             {% if j.flagged %}<span class="badge bg-dark">held</span>{% endif %}</td>
           <td class="text-end"><form method="post" action="{{ url_for('admin_delete_job', job_id=j.id) }}"
-                onsubmit="return confirm('Remove this job?')">
+                onsubmit="return confirm('Remove this job?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form></td>
         </tr>{% endfor %}</tbody>
     </table></div>
@@ -95,7 +95,7 @@
         <tr>
           <td>{{ s.name }}</td><td>{{ s.email }}</td><td>{{ s.course }}</td><td>{{ s.institution }}</td>
           <td class="text-end"><form method="post" action="{{ url_for('admin_delete_user', uid=s.id) }}"
-                onsubmit="return confirm('Delete this student?')">
+                onsubmit="return confirm('Delete this student?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form></td>
         </tr>{% endfor %}</tbody>
     </table></div>
@@ -117,9 +117,9 @@
           {% if j.scam_reasons %}<div class="small mt-1"><strong>Why the AI flagged it:</strong>
             {% for r in j.scam_reasons.split(', ') %}<span class="badge bg-light text-danger border">{{ r }}</span> {% endfor %}</div>{% endif %}
           <div class="mt-2 d-flex gap-2">
-            <form method="post" action="{{ url_for('ai_review', job_id=j.id, decision='legit') }}">
+            <form method="post" action="{{ url_for('ai_review', job_id=j.id, decision='legit') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> Genuine, publish it</button></form>
-            <form method="post" action="{{ url_for('ai_review', job_id=j.id, decision='scam') }}">
+            <form method="post" action="{{ url_for('ai_review', job_id=j.id, decision='scam') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn btn-sm btn-danger"><i class="bi bi-x-lg"></i> Scam, remove it</button></form>
           </div>
         </div>
@@ -138,10 +138,10 @@
           </div>
           <div class="text-muted">{{ u.job.company_name }} · {{ u.job.description[:120] }}{% if u.job.description|length > 120 %}…{% endif %}</div>
           <div class="mt-1 d-flex gap-2">
-            <form method="post" action="{{ url_for('ai_review', job_id=u.job.id, decision='legit') }}">
+            <form method="post" action="{{ url_for('ai_review', job_id=u.job.id, decision='legit') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn btn-sm btn-outline-success py-0"><i class="bi bi-check-lg"></i> Genuine</button></form>
             <form method="post" action="{{ url_for('ai_review', job_id=u.job.id, decision='scam') }}"
-                  onsubmit="return confirm('Remove this job as a scam?')">
+                  onsubmit="return confirm('Remove this job as a scam?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn btn-sm btn-outline-danger py-0"><i class="bi bi-x-lg"></i> Scam (remove)</button></form>
           </div>
         </div>
@@ -150,7 +150,7 @@
         {% endfor %}
 
         <h5 class="mt-4"><i class="bi bi-search"></i> Test the AI</h5>
-        <form method="post" action="{{ url_for('ai_check') }}">
+        <form method="post" action="{{ url_for('ai_check') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <textarea name="advert" class="form-control mb-2" rows="3" placeholder="Paste any job advert here, e.g. from a WhatsApp group…">{{ ai_check.text if ai_check else '' }}</textarea>
           <button class="btn btn-brand btn-sm"><i class="bi bi-cpu"></i> Analyse advert</button>
         </form>
@@ -185,7 +185,7 @@
           so real-world accuracy will be lower. Admin feedback keeps improving the model.</p>
         <div class="small fw-bold mb-1">Strongest scam indicators the model learned</div>
         <div class="mb-3">{% for word, w in indicators %}<span class="badge bg-light text-danger border me-1 mb-1">{{ word }}</span>{% endfor %}</div>
-        <form method="post" action="{{ url_for('ai_retrain') }}">
+        <form method="post" action="{{ url_for('ai_retrain') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn btn-outline-success btn-sm"><i class="bi bi-arrow-repeat"></i> Retrain model{% if feedback_count %} ({{ feedback_count }} feedback){% endif %}</button>
         </form>
       </div>

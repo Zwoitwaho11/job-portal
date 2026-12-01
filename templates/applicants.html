@@ -38,7 +38,7 @@
         {{ a.interview_type or '' }}{% if a.interview_location %} · {{ a.interview_location }}{% endif %}
       </div>
       {% endif %}
-      <form method="post" action="{{ url_for('update_status', app_id=a.id) }}" class="mt-auto status-form">
+      <form method="post" action="{{ url_for('update_status', app_id=a.id) }}" class="mt-auto status-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="d-flex gap-2">
           <select name="status" class="form-select form-select-sm status-select">
             {% for s in ['Pending','Shortlisted','Accepted','Rejected'] %}

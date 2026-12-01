@@ -5,6 +5,8 @@ Roles: student, company, admin
 """
 import os
 import re
+import secrets
+import time
 import json
 import smtplib
 import sqlite3
@@ -29,10 +31,84 @@ UPLOAD_FOLDER = os.path.join(BASE_DIR, "uploads")
 ALLOWED_EXT = {"pdf", "doc", "docx"}
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-secret-change-me")
+
+
+def load_secret_key():
+    """The secret key signs the login cookie. Use the SECRET_KEY environment variable (Render), otherwise a
+    random key that is created once and saved in secret_key.txt (kept out of GitHub by .gitignore)."""
+    if os.environ.get("SECRET_KEY"):
+        return os.environ["SECRET_KEY"]
+    path = os.path.join(BASE_DIR, "secret_key.txt")
+    if not os.path.exists(path):
+        with open(path, "w") as f:
+            f.write(secrets.token_hex(32))
+    with open(path) as f:
+        return f.read().strip()
+
+
+app.config["SECRET_KEY"] = load_secret_key()
+app.config["SESSION_COOKIE_HTTPONLY"] = True    # JavaScript cannot read the login cookie
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"   # the cookie is not sent with forms from other websites
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024  # 5 MB max CV
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
+
+# ------------------------------------------------------------------ security
+SESSION_TIMEOUT = 30 * 60        # log out after 30 minutes without activity
+MAX_FAILED_LOGINS = 5            # lock the account after 5 wrong passwords...
+LOCKOUT_MINUTES = 15             # ...for 15 minutes
+
+
+def csrf_token():
+    """A random token per session. Every form sends it back, so other websites cannot submit forms for you."""
+    if "csrf_token" not in session:
+        session["csrf_token"] = secrets.token_hex(16)
+    return session["csrf_token"]
+
+
+app.jinja_env.globals["csrf_token"] = csrf_token
+
+
+@app.before_request
+def security_checks():
+    # 1. CSRF protection for every form / AJAX request that changes something
+    if request.method == "POST":
+        sent = request.form.get("csrf_token") or request.headers.get("X-CSRFToken")
+        if not sent or not secrets.compare_digest(sent, session.get("csrf_token", "")):
+            if request.is_json:
+                return jsonify({"text": "Your session expired. Please refresh the page and try again.",
+                                "trace": [], "jobs": [], "suggestions": []}), 400
+            flash("Your session expired or the form was not valid. Please try again.", "warning")
+            return redirect(request.referrer or url_for("index"))
+    # 2. Automatic logout after 30 minutes of inactivity
+    if "user_id" in session:
+        now = time.time()
+        if now - session.get("last_active", now) > SESSION_TIMEOUT:
+            session.clear()
+            flash("You were logged out after 30 minutes of inactivity. Please log in again.", "info")
+            return redirect(url_for("login"))
+        session["last_active"] = now
+
+
+@app.after_request
+def security_headers(response):
+    response.headers["X-Frame-Options"] = "DENY"                 # no loading inside other sites (clickjacking)
+    response.headers["X-Content-Type-Options"] = "nosniff"       # browser must trust the declared file type
+    response.headers["Referrer-Policy"] = "same-origin"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; "
+        "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'")
+    return response
+
+
+def password_problem(pw):
+    if len(pw) < 8:
+        return "Password must be at least 8 characters."
+    if not re.search(r"[A-Za-z]", pw) or not re.search(r"\d", pw):
+        return "Password must contain both letters and numbers."
+    return None
 
 
 # ------------------------------------------------------------------ database
@@ -62,6 +138,9 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS students (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     course TEXT, institution TEXT, skills TEXT, cv_file TEXT
+);
+CREATE TABLE IF NOT EXISTS login_attempts (
+    email TEXT PRIMARY KEY, failed INTEGER NOT NULL DEFAULT 0, locked_until REAL
 );
 CREATE TABLE IF NOT EXISTS companies (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -651,8 +730,11 @@ def register():
         f = request.form
         role = f.get("role")
         name, email, pw = f.get("name", "").strip(), f.get("email", "").strip().lower(), f.get("password", "")
-        if role not in ("student", "company") or not name or not email or len(pw) < 6:
-            flash("Please fill in all fields (password at least 6 characters).", "danger")
+        if role not in ("student", "company") or not name or not email:
+            flash("Please fill in all fields.", "danger")
+            return render_template("register.html", form=f)
+        if password_problem(pw):
+            flash(password_problem(pw), "danger")
             return render_template("register.html", form=f)
         reg = None
         if role == "company":
@@ -683,14 +765,33 @@ def register():
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
+        db = get_db()
         email = request.form.get("email", "").strip().lower()
-        user = get_db().execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+        attempt = db.execute("SELECT * FROM login_attempts WHERE email=?", (email,)).fetchone()
+        if attempt and attempt["locked_until"] and attempt["locked_until"] > time.time():
+            minutes = int((attempt["locked_until"] - time.time()) // 60) + 1
+            flash(f"Too many wrong passwords. This account is locked for {minutes} more minute(s).", "danger")
+            return render_template("login.html")
+        user = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
         if user and check_password_hash(user["password"], request.form.get("password", "")):
+            db.execute("DELETE FROM login_attempts WHERE email=?", (email,))
+            db.commit()
             session.clear()
-            session.update(user_id=user["id"], role=user["role"], name=user["name"])
+            session.update(user_id=user["id"], role=user["role"], name=user["name"], last_active=time.time())
             flash(f"Welcome back, {user['name']}!", "success")
             return redirect(url_for("dashboard"))
-        flash("Incorrect email or password.", "danger")
+        failed = (attempt["failed"] if attempt else 0) + 1
+        if failed >= MAX_FAILED_LOGINS:
+            db.execute("INSERT OR REPLACE INTO login_attempts (email, failed, locked_until) VALUES (?, 0, ?)",
+                       (email, time.time() + LOCKOUT_MINUTES * 60))
+            flash(f"Too many wrong passwords. For your safety this account is locked for {LOCKOUT_MINUTES} minutes.",
+                  "danger")
+        else:
+            db.execute("INSERT OR REPLACE INTO login_attempts (email, failed, locked_until) VALUES (?, ?, NULL)",
+                       (email, failed))
+            flash(f"Incorrect email or password. {MAX_FAILED_LOGINS - failed} attempt(s) left before the account "
+                  "is locked.", "danger")
+        db.commit()
     return render_template("login.html")
 
 
@@ -1086,4 +1187,5 @@ init_db()
 ai.detector.warm_up()
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    # Debug mode shows code details on errors, so it is OFF unless you ask for it: set FLASK_DEBUG=1
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1")

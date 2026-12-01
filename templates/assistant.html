@@ -162,7 +162,7 @@ async function send(text) {
   chat.appendChild(typing); chat.scrollTop = chat.scrollHeight;
   try {
     const res = await fetch('{{ url_for("assistant_message") }}', {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({message: text})
+      method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token() }}'}, body: JSON.stringify({message: text})
     });
     typing.remove();
     addBot(await res.json());

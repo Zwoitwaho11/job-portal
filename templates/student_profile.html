@@ -5,7 +5,7 @@
   <div class="col-md-7">
     <div class="card p-4">
       <h3 class="mb-3">My Profile</h3>
-      <form method="post" enctype="multipart/form-data">
+      <form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="mb-3"><label class="form-label">Course</label>
           <input name="course" class="form-control" value="{{ profile.course or '' }}"></div>
         <div class="mb-3"><label class="form-label">Institution</label>

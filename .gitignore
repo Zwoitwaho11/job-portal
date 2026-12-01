@@ -7,3 +7,4 @@ uploads/*
 !uploads/.gitkeep
 .env
 email_settings.json
+secret_key.txt
