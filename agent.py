@@ -153,6 +153,30 @@ def evaluate_intents(k=5, seed=3):
     return {"accuracy": correct / len(data), "examples": len(data), "intents": len(INTENT_EXAMPLES)}
 
 
+# ------------------------------------------------------------------ topic guard (careers only)
+# STRONG words make a message clearly about careers. WEAK words (e.g. "recommend", "learn") are only
+# trusted when every other word in the message is also familiar, so "recommend a good movie" is refused.
+STRONG_TOPIC = re.compile(
+    r"^(jobs?|intern\w*|learnership\w*|vacanc\w*|career\w*|cv|cvs|resume|employ\w*|recruit\w*|hir(e|ing|ed)|"
+    r"appl(y|ied|ying|ication|ications)|interview\w*|shortlist\w*|skills?|qualif\w*|salary|salaries|wage\w*|"
+    r"scam\w*|fake|legit\w*|fraud\w*|advert\w*|ads?|vacancy|offer|offers|positions?|opportunit\w*|graduate\w*|"
+    r"programmes?|compan\w*|employer\w*|work|working|portal|cipc|registration|uniform|fees?|whatsapp|"
+    r"accepted|rejected|status|profile|register|account|upload|courses?|study|studying|employable|"
+    r"internships?|trainee\w*|bursar\w*|pdf|confirmation)$")
+WEAK_TOPIC = re.compile(r"^(recommend\w*|suggest\w*|match\w*|suit\w*|fits?|learn\w*|check|verify|scan|real|"
+                        r"genuine|safe|trust|pay|paid|tips?|improve|demand|trick\w*|protect|signs?|teach|heard|reply|replied)$")
+
+
+def topic_check(message):
+    """Returns 'strong', 'weak' or None (not about careers)."""
+    words = re.findall(r"[a-z]+", message.lower())
+    if any(STRONG_TOPIC.match(w) for w in words):
+        return "strong"
+    if any(WEAK_TOPIC.match(w) for w in words) and known_word_share(message) == 1.0:
+        return "weak"
+    return None
+
+
 def known_word_share(message):
     """Share of the message's words that the intent model has seen in training.
     If almost nothing is familiar, the agent should not trust its guess."""
@@ -230,6 +254,13 @@ def respond(message, state, tools):
     state.pop("awaiting", None)
     out["intent"], out["confidence"] = intent, round(conf, 2)
 
+    # Topic guard: the agent only works on careers. Greetings/thanks are allowed when they are short.
+    small_talk = intent in ("greeting", "thanks") and len(message.split()) <= 5
+    if conf < 1 and not small_talk and intent != "out_of_scope" and topic_check(message) is None:
+        trace.append("Decide: no career-related words found (jobs, CV, interview, scam, skills...), "
+                     "so this is outside my job")
+        intent = "out_of_scope"
+        out["intent"] = intent
     familiar = known_word_share(message) if intent != "check_advert" or conf < 1 else 1.0
     if familiar < 0.5 and conf < 1:
         trace.append(f"Decide: only {familiar * 100:.0f}% of the words are familiar to me, so I don't trust the guess")
