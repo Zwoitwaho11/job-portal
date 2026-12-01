@@ -219,6 +219,7 @@ applications (id, job_id → jobs, student_id → students, status, cover_note, 
 
 ## Security
 - **Login lockout:** 5 wrong passwords lock the account for 15 minutes (stops password guessing / brute force)
+- **Forgot password:** a one-time reset link is emailed and expires after 30 minutes; only a SHA-256 hash of the link is stored; the same message is shown whether or not the email exists (no account guessing); resetting also unlocks a locked account and emails a "password changed" alert
 - **CSRF protection:** every form and CareerBot request carries a secret per-session token; requests without it are rejected
 - **Strong passwords:** at least 8 characters with letters and numbers
 - **Automatic logout** after 30 minutes without activity (shared campus computers)

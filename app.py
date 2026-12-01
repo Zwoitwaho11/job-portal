@@ -3,6 +3,7 @@ Student Job & Internship Portal
 Stack: Python Flask + SQLite + Bootstrap 5
 Roles: student, company, admin
 """
+import hashlib
 import os
 import re
 import secrets
@@ -13,6 +14,7 @@ import sqlite3
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from functools import wraps
+from html import escape
 from urllib.parse import quote
 
 from flask import (Flask, render_template, request, redirect, url_for,
@@ -141,6 +143,11 @@ CREATE TABLE IF NOT EXISTS students (
 );
 CREATE TABLE IF NOT EXISTS login_attempts (
     email TEXT PRIMARY KEY, failed INTEGER NOT NULL DEFAULT 0, locked_until REAL
+);
+CREATE TABLE IF NOT EXISTS password_resets (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS companies (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -793,6 +800,73 @@ def login():
                   "is locked.", "danger")
         db.commit()
     return render_template("login.html")
+
+
+# ------------------------------------------------------------------ forgot password
+RESET_MINUTES = 30  # a reset link works for 30 minutes and only once
+
+
+def hash_token(token):
+    """Only a SHA-256 hash of the reset token is stored, so a stolen database cannot be used to reset passwords."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        db = get_db()
+        user = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+        if user:
+            token = secrets.token_urlsafe(32)
+            db.execute("DELETE FROM password_resets WHERE user_id=? OR expires < ?", (user["id"], time.time()))
+            db.execute("INSERT INTO password_resets (token_hash, user_id, expires) VALUES (?,?,?)",
+                       (hash_token(token), user["id"], time.time() + RESET_MINUTES * 60))
+            db.commit()
+            link = url_for("reset_password", token=token, _external=True)
+            text = (f"Hi {user['name']},\n\nSomeone asked to reset your CareerLink SA password.\n"
+                    f"Open this link to choose a new password (it works once, for {RESET_MINUTES} minutes):\n\n{link}\n\n"
+                    "If this wasn't you, ignore this email. Your password stays the same.\n\nCareerLink SA")
+            html = (f"<p>Hi {escape(user['name'])},</p><p>Someone asked to reset your CareerLink SA password.</p>"
+                    f'<p><a href="{link}" style="background:#0d6efd;color:#fff;padding:10px 18px;border-radius:6px;'
+                    f'text-decoration:none">Choose a new password</a></p>'
+                    f"<p>The link works once, for {RESET_MINUTES} minutes. If this wasn't you, ignore this email. "
+                    "Your password stays the same.</p>")
+            ok, info = send_email(user["email"], "Reset your CareerLink SA password", text, html)
+            if not ok:  # e.g. no internet or email not set up: the link is shown only in the server window
+                print(f"\n[Password reset] Email not sent ({info}). Reset link for {email}:\n{link}\n", flush=True)
+        # Same message whether the email exists or not, so nobody can find out who has an account
+        flash("If that email is registered, we've sent a password reset link to it. "
+              f"The link works for {RESET_MINUTES} minutes. Check your spam folder too.", "info")
+        return redirect(url_for("login"))
+    return render_template("forgot_password.html")
+
+
+@app.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password(token):
+    db = get_db()
+    row = db.execute("""SELECT r.user_id, r.expires, u.email, u.name FROM password_resets r
+                        JOIN users u ON u.id = r.user_id WHERE r.token_hash=?""", (hash_token(token),)).fetchone()
+    if not row or row["expires"] < time.time():
+        flash("This reset link is invalid or has expired. Please ask for a new one.", "danger")
+        return redirect(url_for("forgot_password"))
+    if request.method == "POST":
+        pw, confirm = request.form.get("password", ""), request.form.get("confirm", "")
+        problem = password_problem(pw) or (None if pw == confirm else "The two passwords do not match.")
+        if problem:
+            flash(problem, "danger")
+            return render_template("reset_password.html", token=token, name=row["name"])
+        db.execute("UPDATE users SET password=? WHERE id=?", (generate_password_hash(pw), row["user_id"]))
+        db.execute("DELETE FROM password_resets WHERE user_id=?", (row["user_id"],))  # link can't be reused
+        db.execute("DELETE FROM login_attempts WHERE email=?", (row["email"],))     # also unlocks the account
+        db.commit()
+        send_email(row["email"], "Your CareerLink SA password was changed",
+                   f"Hi {row['name']},\n\nYour CareerLink SA password was just changed. If this wasn't you, "
+                   "reset it again straight away and tell the admin.\n\nCareerLink SA")
+        session.clear()
+        flash("Your password has been changed. Please log in with your new password.", "success")
+        return redirect(url_for("login"))
+    return render_template("reset_password.html", token=token, name=row["name"])
 
 
 @app.route("/logout")
