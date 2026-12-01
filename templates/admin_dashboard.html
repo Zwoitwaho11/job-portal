@@ -51,10 +51,13 @@
 <div class="tab-content card rounded-top-0">
   <div class="tab-pane fade {% if not ai_check %}show active{% endif %}" id="t-companies">
     <div class="table-responsive"><table class="table mb-0 align-middle">
-      <thead class="table-light"><tr><th>Company</th><th>Contact</th><th>Industry</th><th>Status</th><th></th></tr></thead>
+      <thead class="table-light"><tr><th>Company</th><th>Contact</th><th>Industry</th><th>CIPC reg. number</th><th>Status</th><th></th></tr></thead>
       <tbody>{% for c in companies %}
         <tr>
           <td>{{ c.company_name }}</td><td>{{ c.email }}</td><td>{{ c.industry }}</td>
+          <td class="small">{% if c.reg_number %}<code>{{ c.reg_number }}</code><br><span class="text-muted">{{ cipc_type(c.reg_number) }}</span>
+            {% if not c.approved %}<br><a href="https://www.bizportal.gov.za" target="_blank" rel="noopener">Verify on CIPC/BizPortal <i class="bi bi-box-arrow-up-right"></i></a>{% endif %}
+            {% else %}<span class="badge bg-warning text-dark">Not provided</span>{% endif %}</td>
           <td>{% if c.approved %}<span class="badge bg-success">Approved</span>{% else %}<span class="badge bg-warning text-dark">Pending</span>{% endif %}</td>
           <td class="text-end text-nowrap">
             <form method="post" action="{{ url_for('toggle_company', cid=c.user_id) }}" class="d-inline">

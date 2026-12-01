@@ -54,6 +54,12 @@ INTENT_EXAMPLES = {
         "based on my skills what can i do", "personal recommendations", "match me with a job",
         "which jobs am i qualified for", "find jobs that fit my profile", "what do you recommend for me",
     ],
+    "skill_gap": [
+        "what should i learn", "which skills do i need", "what skills am i missing", "how can i improve my cv",
+        "what course should i do next", "which skills will get me more jobs", "skills to learn",
+        "how do i become more employable", "what am i missing for these jobs", "skill gap",
+        "what should i study to get a job", "which skills are in demand",
+    ],
     "my_applications": [
         "what is the status of my application", "did i get shortlisted", "do i have an interview",
         "show my applications", "where are my applications", "have i been accepted", "when is my interview",
@@ -87,7 +93,7 @@ INTENT_EXAMPLES = {
 INTENT_LABELS = {
     "greeting": "Greeting", "check_advert": "Check a job advert", "search_jobs": "Search jobs",
     "recommend": "Recommend jobs", "my_applications": "My applications", "scam_tips": "Scam safety tips",
-    "how_to_apply": "How to use the portal", "thanks": "Thanks / goodbye", "out_of_scope": "Not about jobs",
+    "how_to_apply": "How to use the portal", "skill_gap": "Skill-gap advice", "thanks": "Thanks / goodbye", "out_of_scope": "Not about jobs",
 }
 
 TOOLS = {
@@ -95,6 +101,7 @@ TOOLS = {
     "search_jobs": "search_jobs (job database)",
     "recommend": "recommend_jobs (TF-IDF recommender)",
     "my_applications": "my_applications (application tracker)",
+    "skill_gap": "skill_gaps (skill-gap advisor)",
 }
 
 CONFIDENCE_THRESHOLD = 0.40
@@ -112,7 +119,7 @@ help am im would like new latest all near
 """.split())
 
 SUGGESTIONS = ["Is this job a scam?", "Find internships in Johannesburg", "Recommend jobs for me",
-               "Check my applications", "How do I spot a fake job?"]
+               "What skills should I learn?", "Check my applications", "How do I spot a fake job?"]
 
 
 def intent_features(text):
@@ -339,6 +346,21 @@ def respond(message, state, tools):
                 out["text"] = (f"You have {len(apps)} application(s)"
                                f"{f' and {interviews} interview(s)' if interviews else ''}:\n" + "\n".join(lines))
                 out["suggestions"] = ["Recommend jobs for me", "How do I spot a fake job?"]
+
+    elif intent == "skill_gap":
+        if tools["user_role"]() != "student":
+            trace.append("Observe: the user is not logged in as a student, so there is no profile to compare")
+            out["text"] = "Log in as a student (and add your skills in My Profile), and I'll tell you which skills to learn next."
+        else:
+            gaps = tools["skill_gaps"]()
+            trace.append(f"Observe: compared your skills with all open jobs, found {len(gaps)} useful skill(s) to learn")
+            if gaps:
+                out["text"] = "Learning these skills would make you a match for more open jobs:\n" + "\n".join(
+                    f"- {g['skill']}: asked for by {g['jobs']} job{'s' if g['jobs'] != 1 else ''} "
+                    f"({', '.join(g['titles'][:3])})" for g in gaps)
+            else:
+                out["text"] = "You already have the skills that the open jobs ask for. Nice work!"
+            out["suggestions"] = ["Recommend jobs for me", "Find internships"]
 
     elif intent == "scam_tips":
         out["text"] = SCAM_TIPS

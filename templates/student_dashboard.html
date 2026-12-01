@@ -33,6 +33,24 @@
 <div class="alert alert-info"><i class="bi bi-stars"></i> Add your skills to <a href="{{ url_for('student_profile') }}">your profile</a> to get AI job recommendations.</div>
 {% endif %}
 
+{% if gaps %}
+<div class="card p-3 mb-4 border-primary">
+  <h5 class="mb-1"><i class="bi bi-graph-up-arrow text-primary"></i> AI skill-gap advisor: what to learn next</h5>
+  <p class="small text-muted mb-3">The AI compared your skills with every open job. Learning these skills would make you a match for more jobs.</p>
+  <div class="row g-2">
+  {% for g in gaps %}
+    <div class="col-md-6 col-lg-4">
+      <div class="border rounded p-2 h-100 small">
+        <div class="d-flex justify-content-between"><strong><i class="bi bi-plus-circle text-primary"></i> Learn {{ g.skill }}</strong>
+          <span class="badge bg-primary">+{{ g.jobs }} job{{ 's' if g.jobs != 1 }}</span></div>
+        <div class="text-muted mt-1">Asked for by: {{ g.titles|join(', ') }}</div>
+      </div>
+    </div>
+  {% endfor %}
+  </div>
+</div>
+{% endif %}
+
 <div class="row g-3 mb-4 text-center">
   {% for s in ['Pending','Shortlisted','Accepted','Rejected'] %}
   <div class="col-6 col-md-3"><div class="card stat-card p-3">

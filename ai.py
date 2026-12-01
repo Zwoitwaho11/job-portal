@@ -568,3 +568,25 @@ def recommend(student_text, jobs, top_n=None):
     index = TfidfIndex([job_text(j) for j in jobs])
     ranked = sorted(((j, match(student_text, j, index)) for j in jobs), key=lambda x: x[1]["score"], reverse=True)
     return ranked[:top_n] if top_n else ranked
+
+
+# ------------------------------------------------------------------ skill-gap advisor
+# qualifications / fields of study are not "skills you can learn this month", so the advisor skips them
+NOT_SKILLS = {"moneyamount", "phonenumber", "emailaddress", "matric", "grade", "n4", "n5", "n6", "nqf",
+              "infotech", "bcom", "bsc", "ba", "btech", "diploma", "degree", "or", "and", "level", "field",
+              "engineering", "accounting", "finance", "business", "science", "commerce", "studies", "student",
+              "students", "final", "completed", "studying", "own", "transport", "drivers", "licence", "license"}
+def skill_gaps(student_text, jobs, top_n=5):
+    """Which missing skills would open up the most jobs for this student?
+    For every open job we take its requirement keywords, remove the ones the student already has,
+    and count how many jobs ask for each missing skill. Returns the top skills with the jobs they unlock."""
+    have = set(tokens(student_text))
+    counts = Counter()
+    unlocks = {}
+    for job in jobs:
+        for skill in requirement_keywords(job):
+            if skill in have or skill in NOT_SKILLS or len(skill) < 2:
+                continue
+            counts[skill] += 1
+            unlocks.setdefault(skill, []).append(job["title"])
+    return [{"skill": pretty(s), "jobs": n, "titles": unlocks[s][:4]} for s, n in counts.most_common(top_n)]

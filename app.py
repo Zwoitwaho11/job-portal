@@ -4,6 +4,7 @@ Stack: Python Flask + SQLite + Bootstrap 5
 Roles: student, company, admin
 """
 import os
+import re
 import json
 import smtplib
 import sqlite3
@@ -65,7 +66,7 @@ CREATE TABLE IF NOT EXISTS students (
 CREATE TABLE IF NOT EXISTS companies (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     company_name TEXT NOT NULL, industry TEXT, location TEXT,
-    approved INTEGER NOT NULL DEFAULT 0
+    approved INTEGER NOT NULL DEFAULT 0, reg_number TEXT
 );
 CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -122,6 +123,8 @@ def init_db():
     for col in INTERVIEW_COLUMNS + ["applied_at"]:
         if col not in existing:
             db.execute(f"ALTER TABLE applications ADD COLUMN {col} TEXT")
+    if "reg_number" not in {row[1] for row in db.execute("PRAGMA table_info(companies)")}:
+        db.execute("ALTER TABLE companies ADD COLUMN reg_number TEXT")
     job_cols = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
     for col, kind in [("scam_score", "REAL"), ("scam_reasons", "TEXT"), ("flagged", "INTEGER NOT NULL DEFAULT 0")]:
         if col not in job_cols:
@@ -326,16 +329,17 @@ def seed(db):
     add_user("System Admin", "admin@portal.com", "admin")
 
     companies = [
-        ("Thandi Mokoena", "hr@techsa.co.za", "TechSA Solutions", "IT & Software", "Johannesburg", 1),
-        ("Pieter van Wyk", "careers@capebank.co.za", "Cape Bank", "Finance", "Cape Town", 1),
-        ("Sipho Ndlovu", "jobs@greenpower.co.za", "GreenPower Energy", "Renewable Energy", "Pretoria", 1),
-        ("Ayesha Patel", "talent@durbanlogistics.co.za", "Durban Logistics", "Logistics", "Durban", 1),
-        ("New Startup", "info@newstartup.co.za", "NewStartup (Pty) Ltd", "Marketing", "Gqeberha", 0),
+        ("Thandi Mokoena", "hr@techsa.co.za", "TechSA Solutions", "IT & Software", "Johannesburg", 1, "2015/123456/07"),
+        ("Pieter van Wyk", "careers@capebank.co.za", "Cape Bank", "Finance", "Cape Town", 1, "1998/004512/06"),
+        ("Sipho Ndlovu", "jobs@greenpower.co.za", "GreenPower Energy", "Renewable Energy", "Pretoria", 1, "2019/345678/07"),
+        ("Ayesha Patel", "talent@durbanlogistics.co.za", "Durban Logistics", "Logistics", "Durban", 1, None),
+        ("New Startup", "info@newstartup.co.za", "NewStartup (Pty) Ltd", "Marketing", "Gqeberha", 0, "2026/112233/07"),
     ]
     cids = []
-    for n, e, cname, ind, loc, appr in companies:
+    for n, e, cname, ind, loc, appr, reg in companies:
         uid = add_user(n, e, "company")
-        db.execute("INSERT INTO companies VALUES (?,?,?,?,?)", (uid, cname, ind, loc, appr))
+        db.execute("INSERT INTO companies (user_id,company_name,industry,location,approved,reg_number) VALUES (?,?,?,?,?,?)",
+                   (uid, cname, ind, loc, appr, reg))
         cids.append(uid)
 
     jobs = [
@@ -407,6 +411,28 @@ def inject_user():
 
 
 # ------------------------------------------------------------------ public pages
+# CIPC company registration numbers look like 2015/123456/07 = year / number / company type
+CIPC_TYPES = {"06": "Public company (Ltd)", "07": "Private company (Pty) Ltd", "08": "Non-profit company (NPC)",
+              "09": "Personal liability company (Inc)", "10": "External company", "21": "Incorporated (Inc)",
+              "23": "Close corporation (CC)", "24": "Co-operative"}
+
+
+def check_reg_number(raw):
+    """Check the FORMAT of a CIPC registration number. Returns (cleaned number, company type, error)."""
+    reg = re.sub(r"\s", "", raw or "").replace("-", "/")
+    m = re.fullmatch(r"((?:18|19|20)\d{2})/(\d{6})/(\d{2})", reg)
+    if not m:
+        return None, None, "Registration number must look like 2015/123456/07 (year / 6 digits / 2 digits)."
+    if int(m.group(1)) > date.today().year:
+        return None, None, "The year in the registration number cannot be in the future."
+    if m.group(3) not in CIPC_TYPES:
+        return None, None, f"'{m.group(3)}' is not a known CIPC company type (e.g. 07 = (Pty) Ltd, 23 = CC)."
+    return reg, CIPC_TYPES[m.group(3)], None
+
+
+app.jinja_env.globals["cipc_type"] = lambda reg: CIPC_TYPES.get((reg or "")[-2:], "")
+
+
 def check_advert(text):
     """Run the fraud detector on pasted text and return a dict for the templates."""
     text = (text or "").strip()[:5000]
@@ -416,13 +442,27 @@ def check_advert(text):
     pct = min(99, max(1, round(p * 100)))  # never show 0% or 100%: the AI is never certain
     level = "scam" if p >= ai.SCAM_THRESHOLD else "suspicious" if p >= ai.SUSPICIOUS_THRESHOLD else "genuine"
     return {"text": text, "p": p, "pct": pct, "level": level, "reasons": reasons,
-            "highlight": ai.detector.model.highlight(text)}
+            "highlight": ai.detector.model.highlight(text), "share": whatsapp_warning(text, pct, level, reasons)}
+
+
+def whatsapp_warning(text, pct, level, reasons):
+    """A ready-made WhatsApp message so students can warn their friends and groups (wa.me link)."""
+    if level == "genuine":
+        return None
+    snippet = " ".join(text.split())[:140] + ("..." if len(text) > 140 else "")
+    head = "*JOB SCAM WARNING*" if level == "scam" else "*Suspicious job advert - be careful*"
+    msg = (f"\u26a0\ufe0f {head}\n"
+           f"CareerLink SA's AI says this advert is *{pct}% likely to be a scam*.\n"
+           + (f"Warning signs: {', '.join(reasons)}.\n" if reasons else "")
+           + f"Advert: \"{snippet}\"\n"
+           "Never pay money to get a job. Check any advert for free: " + request.url_root)
+    return "https://wa.me/?text=" + quote(msg)
 
 
 @app.route("/", methods=["GET", "POST"])
 def index():
     db = get_db()
-    latest = db.execute("""SELECT j.*, c.company_name FROM jobs j
+    latest = db.execute("""SELECT j.*, c.company_name, c.reg_number FROM jobs j
                            JOIN companies c ON c.user_id = j.company_id
                            WHERE c.approved = 1 AND j.flagged = 0 AND j.deadline >= date('now')
                            ORDER BY j.id DESC LIMIT 6""").fetchall()
@@ -439,7 +479,7 @@ def index():
 def agent_tools():
     """The tools the agent is allowed to use. Each one is a normal function of this system."""
     db = get_db()
-    open_jobs_sql = """SELECT j.*, c.company_name FROM jobs j JOIN companies c ON c.user_id = j.company_id
+    open_jobs_sql = """SELECT j.*, c.company_name, c.reg_number FROM jobs j JOIN companies c ON c.user_id = j.company_id
                        WHERE c.approved = 1 AND j.flagged = 0 AND j.deadline >= date('now')"""
 
     def job_card(j, match=None):
@@ -476,7 +516,12 @@ def agent_tools():
                ["Johannesburg", "Cape Town", "Durban", "Pretoria", "Gqeberha", "Bloemfontein",
                 "Polokwane", "Thohoyandou", "Mbombela", "Remote"]
 
+    def skill_gaps():
+        rows = db.execute(open_jobs_sql).fetchall()
+        return ai.skill_gaps(student_profile_text(), rows)
+
     return {"check_advert": check_advert, "search_jobs": search_jobs, "recommend_jobs": recommend_jobs,
+            "skill_gaps": skill_gaps,
             "my_applications": my_applications, "cities": cities,
             "user_role": lambda: session.get("role"), "user_name": lambda: session.get("name", "")}
 
@@ -499,7 +544,7 @@ def assistant_message():
     if result.get("check"):
         c = result["check"]
         result["check"] = {"pct": c["pct"], "level": c["level"], "reasons": c["reasons"],
-                           "highlight": c["highlight"]}
+                           "highlight": c["highlight"], "share": c["share"]}
     return jsonify(result)
 
 
@@ -538,7 +583,7 @@ def jobs():
     q = request.args.get("q", "").strip()
     loc = request.args.get("location", "").strip()
     typ = request.args.get("type", "").strip()
-    sql = """SELECT j.*, c.company_name FROM jobs j
+    sql = """SELECT j.*, c.company_name, c.reg_number FROM jobs j
              JOIN companies c ON c.user_id = j.company_id
              WHERE c.approved = 1 AND j.flagged = 0 AND j.deadline >= date('now')"""
     params = []
@@ -578,7 +623,7 @@ def student_profile_text(student_id=None):
 @app.route("/jobs/<int:job_id>")
 def job_detail(job_id):
     db = get_db()
-    job = db.execute("""SELECT j.*, c.company_name, c.industry FROM jobs j
+    job = db.execute("""SELECT j.*, c.company_name, c.industry, c.reg_number FROM jobs j
                         JOIN companies c ON c.user_id = j.company_id WHERE j.id = ?""",
                      (job_id,)).fetchone()
     if not job:
@@ -609,6 +654,12 @@ def register():
         if role not in ("student", "company") or not name or not email or len(pw) < 6:
             flash("Please fill in all fields (password at least 6 characters).", "danger")
             return render_template("register.html", form=f)
+        reg = None
+        if role == "company":
+            reg, _, error = check_reg_number(f.get("reg_number"))
+            if error:
+                flash(error, "danger")
+                return render_template("register.html", form=f)
         db = get_db()
         if db.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone():
             flash("That email is already registered.", "danger")
@@ -621,8 +672,8 @@ def register():
                        (uid, f.get("course"), f.get("institution"), f.get("skills")))
             flash("Account created! Please log in.", "success")
         else:
-            db.execute("INSERT INTO companies (user_id,company_name,industry,location) VALUES (?,?,?,?)",
-                       (uid, f.get("company_name") or name, f.get("industry"), f.get("location")))
+            db.execute("INSERT INTO companies (user_id,company_name,industry,location,reg_number) VALUES (?,?,?,?,?)",
+                       (uid, f.get("company_name") or name, f.get("industry"), f.get("location"), reg))
             flash("Company registered! An admin must approve your account before you can post jobs.", "info")
         db.commit()
         return redirect(url_for("login"))
@@ -671,12 +722,14 @@ def student_dashboard():
     profile = db.execute("SELECT * FROM students WHERE user_id=?", (session["user_id"],)).fetchone()
     inbox = db.execute("SELECT * FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 10",
                        (session["user_id"],)).fetchall()
-    open_jobs = db.execute("""SELECT j.*, c.company_name FROM jobs j JOIN companies c ON c.user_id = j.company_id
+    open_jobs = db.execute("""SELECT j.*, c.company_name, c.reg_number FROM jobs j JOIN companies c ON c.user_id = j.company_id
                               WHERE c.approved = 1 AND j.flagged = 0 AND j.deadline >= date('now')
                               AND j.id NOT IN (SELECT job_id FROM applications WHERE student_id = ?)""",
                            (session["user_id"],)).fetchall()
-    recs = [(j, m) for j, m in ai.recommend(student_profile_text(), open_jobs, top_n=3) if m["score"] > 0]
-    return render_template("student_dashboard.html", apps=apps, profile=profile, inbox=inbox, recs=recs)
+    student_text = student_profile_text()
+    recs = [(j, m) for j, m in ai.recommend(student_text, open_jobs, top_n=3) if m["score"] > 0]
+    gaps = ai.skill_gaps(student_text, open_jobs) if profile and profile["skills"] else []
+    return render_template("student_dashboard.html", apps=apps, profile=profile, inbox=inbox, recs=recs, gaps=gaps)
 
 
 @app.route("/student/profile", methods=["GET", "POST"])
@@ -918,7 +971,7 @@ def admin_dashboard(ai_check=None):
     by_status = db.execute("SELECT status, COUNT(*) n FROM applications GROUP BY status").fetchall()
     companies = db.execute("""SELECT c.*, u.email, u.name FROM companies c
                               JOIN users u ON u.id = c.user_id ORDER BY c.approved, c.company_name""").fetchall()
-    all_jobs = db.execute("""SELECT j.*, c.company_name FROM jobs j
+    all_jobs = db.execute("""SELECT j.*, c.company_name, c.reg_number FROM jobs j
                              JOIN companies c ON c.user_id = j.company_id ORDER BY j.id DESC""").fetchall()
     students = db.execute("""SELECT u.id, u.name, u.email, s.course, s.institution FROM users u
                              JOIN students s ON s.user_id = u.id ORDER BY u.name""").fetchall()

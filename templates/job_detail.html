@@ -9,6 +9,10 @@
       <h2>{{ job.title }}</h2>
       <p class="text-muted"><i class="bi bi-building"></i> {{ job.company_name }} · {{ job.industry }}
         &nbsp; <i class="bi bi-geo-alt"></i> {{ job.location }}</p>
+      <p class="small">{% if job.reg_number %}<span class="badge bg-success"><i class="bi bi-patch-check-fill"></i> Registered company</span>
+        CIPC no. {{ job.reg_number }} ({{ cipc_type(job.reg_number) }}), checked by the CareerLink admin.
+        {% else %}<span class="badge bg-secondary"><i class="bi bi-question-circle"></i> Not verified</span>
+        This company has not provided a CIPC registration number. Be extra careful and never pay any fee.{% endif %}</p>
       <h5 class="mt-3">Description</h5>
       <p>{{ job.description }}</p>
       {% if job.requirements %}<h5>Requirements</h5><p>{{ job.requirements }}</p>{% endif %}

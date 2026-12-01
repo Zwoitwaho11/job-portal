@@ -30,6 +30,10 @@
     <div class="small fw-bold mt-3">How the AI read your advert:</div>
     <div class="ai-highlight bg-white border rounded p-2 mt-1">{% for piece, kind, w in check.highlight %}{% if kind %}<mark class="hl-{{ kind }}" title="weight {{ '%+.2f'|format(w) }}">{{ piece }}</mark>{% else %}{{ piece }}{% endif %}{% endfor %}</div>
     <div class="small mt-1"><mark class="hl-scam">red</mark> = pushes towards scam &nbsp; <mark class="hl-genuine">green</mark> = pushes towards genuine</div>
+    {% if check.share %}
+    <a href="{{ check.share }}" target="_blank" rel="noopener" class="btn btn-sm btn-whatsapp mt-3">
+      <i class="bi bi-whatsapp"></i> Warn your friends on WhatsApp</a>
+    {% endif %}
     <div class="small mt-2 text-muted">The AI is a learning tool and can be wrong. A real employer never asks you to pay to get a job.</div>
   </div>
   {% endif %}

@@ -40,8 +40,11 @@
             <input name="company_name" class="form-control"></div>
           <div class="col-md-6"><label class="form-label">Industry</label>
             <input name="industry" class="form-control" placeholder="e.g. IT, Finance"></div>
-          <div class="col-12"><label class="form-label">Location</label>
+          <div class="col-md-6"><label class="form-label">Location</label>
             <input name="location" class="form-control" placeholder="e.g. Cape Town"></div>
+          <div class="col-md-6"><label class="form-label">CIPC registration number</label>
+            <input name="reg_number" class="form-control" placeholder="e.g. 2015/123456/07" value="{{ form.reg_number or '' }}">
+            <div class="form-text">From your CIPC registration certificate. The admin verifies it before approving you.</div></div>
         </div>
 
         <button class="btn btn-brand w-100 mt-4">Register</button>

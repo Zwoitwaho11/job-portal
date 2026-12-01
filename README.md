@@ -117,6 +117,17 @@ An agent that works in a loop: **perceive → decide → act → respond**.
 - Students see **"Recommended for you"**, an **AI match %** on every job and can sort by **Best AI match**.
 - Companies see applicants **ranked by AI match**.
 
+### 4. Skill-gap advisor
+Compares the student's skills with the requirements of every open job and shows **which skills to learn next**
+(e.g. "Learn Excel: +2 jobs"). Shown on the student dashboard, and CareerBot answers "What skills should I learn?".
+
+## Student safety features
+- **CIPC registration number:** companies must enter their CIPC number (format `2015/123456/07`) when they register.
+  The system checks the format (year, 6 digits, a known company-type code such as 07 = (Pty) Ltd, 23 = CC);
+  the admin verifies it on CIPC/BizPortal before approving. Jobs show **Registered company ✓** or **Not verified**.
+- **Warn your friends on WhatsApp:** when an advert is scam or suspicious, one click creates a ready-made WhatsApp
+  warning with the scam probability and warning signs, so warnings spread in the same WhatsApp groups as the scams.
+
 ## Application confirmation PDF
 
 Every application gets a reference number (e.g. `CL-2026-00005`) and a one-page

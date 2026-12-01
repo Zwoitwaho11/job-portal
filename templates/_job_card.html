@@ -5,7 +5,7 @@
         <h5 class="card-title mb-0">{{ job.title }}</h5>
         <span class="badge type-{{ job.type }}">{{ job.type }}</span>
       </div>
-      <p class="text-muted mb-1"><i class="bi bi-building"></i> {{ job.company_name }}</p>
+      <p class="text-muted mb-1"><i class="bi bi-building"></i> {{ job.company_name }} {% if job.reg_number %}<span class="badge bg-success-subtle text-success border border-success-subtle" title="CIPC {{ job.reg_number }}"><i class="bi bi-patch-check-fill"></i> Registered company</span>{% else %}<span class="badge bg-light text-muted border" title="This company has not provided a CIPC registration number"><i class="bi bi-question-circle"></i> Not verified</span>{% endif %}</p>
       <p class="text-muted mb-2"><i class="bi bi-geo-alt"></i> {{ job.location }}</p>
       {% set m = matches.get(job.id) if matches is defined and matches else None %}
       {% if m %}

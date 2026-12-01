@@ -1,0 +1,44 @@
+CareerLink SA - How to run the system
+=====================================
+
+AI-Based Detection of Fraudulent Job Adverts Targeting South African Students
+Developer: Zwoitwaho Netshifhefhe
+Source code: https://github.com/Zwoitwaho11/job-portal
+
+YOU NEED
+- Windows 10 or 11
+- Python 3.10 or newer: https://www.python.org/downloads/
+  (tick "Add Python to PATH" during installation)
+- Internet on the first start (about 1 minute) and for the page design
+
+EASY WAY
+1. Copy the job-portal folder to the computer (for example the Desktop).
+2. Double-click START-CareerLink.bat
+3. Wait. The browser opens http://127.0.0.1:5000 automatically.
+4. Keep the black window open. Close it to stop the system.
+
+MANUAL WAY (Command Prompt, inside the job-portal folder)
+   python -m venv venv
+   venv\Scripts\activate
+   pip install -r requirements.txt
+   python app.py
+Then open http://127.0.0.1:5000
+
+DEMO ACCOUNTS (password for all: password123)
+   Student : lerato@student.ac.za
+   Company : hr@techsa.co.za
+   Admin   : admin@portal.com
+
+PAGES TO SEE
+   Home page (scam checker) : http://127.0.0.1:5000
+   AI Lab (research results): http://127.0.0.1:5000/ai-lab
+   CareerBot AI agent       : http://127.0.0.1:5000/assistant
+
+RESET TO DEMO DATA
+   Stop the system, delete portal.db, start again.
+
+EMAIL
+   Emails are switched off on this copy because the email password is private.
+   Everything else works. See README.md to set up a Gmail account.
+
+The full User Manual is included as a PDF.

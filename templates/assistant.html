@@ -16,8 +16,7 @@
         </div>
       </div>
       <div class="card-body chat-body" id="chat">
-        <div class="msg bot"><div class="bubble">Hi! I'm <strong>CareerBot</strong>, the CareerLink SA AI agent.
-          Ask me to find jobs, recommend jobs for you, check your applications, or paste any job advert and I'll tell you if it's a scam.</div></div>
+        <div class="msg bot"><div class="bubble">Hi! I'm <strong>CareerBot</strong>, the CareerLink SA AI agent. Ask me to find jobs, recommend jobs for you, check your applications, or paste any job advert and I'll tell you if it's a scam.</div></div>
       </div>
       <div class="px-3 pb-2" id="chips">
         {% for s in suggestions %}<button type="button" class="btn btn-sm btn-outline-secondary rounded-pill me-1 mb-1 chip">{{ s }}</button>{% endfor %}
@@ -110,6 +109,13 @@ function addBot(r) {
     });
     box.appendChild(hl);
     if (c.reasons.length) box.appendChild(el('div', 'small mt-1', 'Warning signs: ' + c.reasons.join(', ')));
+    if (c.share) {
+      const wa = el('a', 'btn btn-sm btn-whatsapp mt-2');
+      wa.href = c.share; wa.target = '_blank'; wa.rel = 'noopener';
+      wa.appendChild(el('i', 'bi bi-whatsapp'));
+      wa.appendChild(document.createTextNode(' Warn your friends on WhatsApp'));
+      box.appendChild(wa);
+    }
     bubble.appendChild(box);
   }
 

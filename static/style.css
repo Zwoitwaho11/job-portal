@@ -32,3 +32,6 @@ mark.hl-genuine { background: #d1e7dd; color: #0f5132; border-bottom: 2px solid 
 .agent-trace { font-family: Consolas, monospace; font-size: .75rem; color: #555; background: #f1f3f2;
   border-left: 3px solid #0b5d4b; padding: .4rem .6rem; border-radius: .25rem; white-space: normal; }
 .bot-fab { position: fixed; right: 20px; bottom: 20px; z-index: 1000; }
+
+.btn-whatsapp { background: #25d366; color: #fff; }
+.btn-whatsapp:hover { background: #1da851; color: #fff; }
